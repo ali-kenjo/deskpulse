@@ -1,0 +1,32 @@
+.TH DESKPULSED 1 "November 2026" "deskpulse" "User Commands"
+.SH NAME
+deskpulsed \- backend daemon of the Deskpulse desktop widgets
+.SH SYNOPSIS
+.B deskpulsed
+[\fIOPTION\fR]...
+.SH DESCRIPTION
+Collects CPU, memory, GPU, network and audio readings and serves them on the session bus as
+\fBio.github.ali_kenjo.Deskpulse1\fR. It is started by D\-Bus activation (systemd user unit \fBdeskpulsed.service\fR)
+and is idle while no client is subscribed.
+.SH OPTIONS
+.TP
+.B \-\-probe
+Print the capability report (JSON) and exit.
+.TP
+.B \-\-dump
+Print one JSON snapshot of every collector and exit.
+.TP
+.BI \-\-sysroot " DIR"
+Read /proc and /sys from a fixture tree.
+.TP
+.B \-\-mock
+Serve synthetic data (for UI work and screenshots).
+.TP
+.BR \-v ", " \-\-verbose
+Log debug output to standard error.
+.SH FILES
+.TP
+.I ~/.local/state/deskpulse/usage.db
+Data-usage totals.
+.SH SEE ALSO
+/usr/share/doc/deskpulse/DBUS_API.md

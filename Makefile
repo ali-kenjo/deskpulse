@@ -111,11 +111,14 @@ deb: build locale
 	install -Dm644 extension/schemas/org.gnome.shell.extensions.deskpulse.gschema.xml $(DEB_DIR)$(PREFIX)/share/glib-2.0/schemas/org.gnome.shell.extensions.deskpulse.gschema.xml
 	install -Dm755 packaging/deskpulse-helper $(DEB_DIR)$(PREFIX)/libexec/deskpulse-helper
 	install -Dm644 packaging/polkit/io.github.ali_kenjo.Deskpulse.policy $(DEB_DIR)$(PREFIX)/share/polkit-1/actions/io.github.ali_kenjo.Deskpulse.policy
-	install -Dm644 LICENSE $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/copyright
+	install -Dm644 packaging/debian/copyright $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/copyright
+	install -d $(DEB_DIR)$(PREFIX)/share/man/man1 && gzip -9n < packaging/debian/deskpulsed.1 > $(DEB_DIR)$(PREFIX)/share/man/man1/deskpulsed.1.gz && chmod 644 $(DEB_DIR)$(PREFIX)/share/man/man1/deskpulsed.1.gz
 	install -Dm644 README.md $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/README.md
 	install -Dm644 docs/DBUS_API.md $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/DBUS_API.md
 	install -Dm644 docs/dbus/io.github.ali_kenjo.Deskpulse1.xml $(DEB_DIR)$(PREFIX)/share/dbus-1/interfaces/io.github.ali_kenjo.Deskpulse1.xml
-	gzip -9n < CHANGELOG.md > $(DEB_DIR)/changelog.gz && install -Dm644 $(DEB_DIR)/changelog.gz $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/changelog.gz && $(RM) $(DEB_DIR)/changelog.gz
+	sed 's|@VERSION@|$(VERSION)|' packaging/debian/changelog.in | gzip -9n > $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/changelog.gz && chmod 644 $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/changelog.gz
+	install -Dm644 CHANGELOG.md $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/CHANGELOG.md
+	find $(DEB_DIR) -type d -exec chmod 755 {} + && find $(DEB_DIR)/usr -type f -exec chmod go-w {} +
 	sed -e 's|@VERSION@|$(VERSION)|' -e "s|@SIZE@|$$(du -sk $(DEB_DIR) | cut -f1)|" packaging/debian/control.in > $(DEB_DIR)/DEBIAN/control
 	install -m755 packaging/debian/postinst packaging/debian/postrm packaging/debian/prerm $(DEB_DIR)/DEBIAN/
 	cd $(DEB_DIR) && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums

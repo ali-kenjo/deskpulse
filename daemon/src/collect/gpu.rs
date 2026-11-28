@@ -423,14 +423,13 @@ impl Gpus {
                 procs_raw = Vec::new();
             }
         }
-        if let Some(l) = new_limits {
-            if let Some(st) = self.state.get_mut(&g.id()) {
+        if let Some(l) = new_limits
+            && let Some(st) = self.state.get_mut(&g.id()) {
                 st.limits = Some(l);
                 st.limits_at = Some(Instant::now());
             }
-        }
-        if let Some(limits) = self.state.get(&g.id()).and_then(|s| s.limits.clone()) {
-            if let (Some(dst), Some(src)) = (v.as_object_mut(), limits.as_object()) {
+        if let Some(limits) = self.state.get(&g.id()).and_then(|s| s.limits.clone())
+            && let (Some(dst), Some(src)) = (v.as_object_mut(), limits.as_object()) {
                 for (k, val) in src {
                     // Detail-only keys are left out of the compact reading.
                     if want_procs || !matches!(k.as_str(), "mem_clock_max_mhz" | "power_limit_w") {
@@ -438,7 +437,6 @@ impl Gpus {
                     }
                 }
             }
-        }
         if want_procs {
             let procs: Vec<Value> = procs_raw
                 .iter()

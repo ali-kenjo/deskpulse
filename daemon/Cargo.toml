@@ -18,3 +18,9 @@ tracing-journald = "0.3.2"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
 zbus = "6.5.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+opt-level = 2

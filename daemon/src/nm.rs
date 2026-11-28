@@ -17,7 +17,7 @@ type Dict = HashMap<String, OwnedVariant>;
 async fn all(conn: &Connection, path: &str, iface: &str) -> Dict {
     let Ok(props) = zbus::fdo::PropertiesProxy::builder(conn).destination(NM).path(path.to_owned()).build().await else { return Dict::new() };
     let Ok(name) = zbus::names::InterfaceName::try_from(iface.to_owned()) else { return Dict::new() };
-    props.get_all(name.into()).await.unwrap_or_default().into_iter().collect()
+    props.get_all(name).await.unwrap_or_default().into_iter().collect()
 }
 
 fn get<T: TryFrom<OwnedVariant>>(d: &Dict, k: &str) -> Option<T> {
@@ -128,11 +128,10 @@ pub async fn details(conn: &Connection, iface: &str) -> Value {
     let hw: Option<String> = get(&dd, "HwAddress");
 
     let mut connection_name = None;
-    if let Some(ac) = &ac {
-        if ac.as_str() != "/" {
+    if let Some(ac) = &ac
+        && ac.as_str() != "/" {
             connection_name = dict_str(&all(conn, ac.as_str(), "org.freedesktop.NetworkManager.Connection.Active").await, "Id");
         }
-    }
     let mut out = json!({
         "available": true, "iface": iface, "device_type": dtype,
         "connection": connection_name, "mac": hw,
