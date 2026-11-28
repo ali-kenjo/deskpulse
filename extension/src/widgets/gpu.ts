@@ -203,9 +203,11 @@ export class GpuWidget extends WidgetBase {
             add(this.ctx._('Utilisation'), u('util'));
             if (g['mem_util'] !== undefined) add(this.ctx._('Memory controller'), u('mem_util'));
             if (g['enc_util'] !== undefined) add(this.ctx._('Encoder / decoder'), `${u('enc_util')} / ${u('dec_util')}`);
-            const t = statRow(this.ctx._('Temperature'), F.temp(g['temp'] as number | null, this.ctx.prefs.tempUnit));
-            this.setLevelClass(t.value, level(g['temp'] as number | null, lim.warn, lim.crit));
-            box.add_child(t.row);
+            if (g['temp'] !== undefined && g['temp'] !== null) {
+                const t = statRow(this.ctx._('Temperature'), F.temp(g['temp'] as number | null, this.ctx.prefs.tempUnit));
+                this.setLevelClass(t.value, level(g['temp'] as number | null, lim.warn, lim.crit));
+                box.add_child(t.row);
+            }
             if (g['temp_slowdown']) add(this.ctx._('Slowdown / shutdown'), `${F.temp(g['temp_slowdown'] as number, this.ctx.prefs.tempUnit)} / ${F.temp(g['temp_shutdown'] as number | null, this.ctx.prefs.tempUnit)}`);
             if (g['temp_junction'] !== undefined) add(this.ctx._('Junction / memory'), `${F.temp(g['temp_junction'] as number | null, this.ctx.prefs.tempUnit)} / ${F.temp(g['temp_memory'] as number | null, this.ctx.prefs.tempUnit)}`);
             if (g['vram_total']) add(this.ctx._('VRAM'), `${F.gib(g['vram_used'] as number)} / ${F.gib(g['vram_total'] as number)}`);
@@ -215,7 +217,7 @@ export class GpuWidget extends WidgetBase {
             const thr = (g['throttle'] as string[] | undefined) ?? [];
             if (g['throttle'] !== undefined) add(this.ctx._('Clock limits'), thr.length ? thr.join(', ') : this.ctx._('None'));
             const pw = g['power_w'] as number | null | undefined;
-            add(this.ctx._('Power draw / limit'), pw === null || pw === undefined ? this.ctx._('Not available') : `${F.watts(pw)}${g['power_limit_w'] ? ` / ${F.watts(g['power_limit_w'] as number)}` : ''}`);
+            if ('power_w' in g) add(this.ctx._('Power draw / limit'), pw === null || pw === undefined ? this.ctx._('Not available') : `${F.watts(pw)}${g['power_limit_w'] ? ` / ${F.watts(g['power_limit_w'] as number)}` : ''}`);
             if (g['fan_pct'] !== undefined) add(this.ctx._('Fan'), g['fan_pct'] === null ? this.ctx._('Not available (laptop)') : F.pct(g['fan_pct'] as number, 0));
             const pc = g['pcie'] as Json | undefined;
             const st = g['static'] as Json | undefined;
