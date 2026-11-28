@@ -11,18 +11,21 @@ async fn proxy<'a>(conn: &'a Connection, path: &str, iface: &str) -> Option<zbus
     zbus::Proxy::new(conn, NM, path.to_owned(), iface.to_owned()).await.ok()
 }
 
-async fn prop<T>(conn: &Connection, path: &str, iface: &str, name: &str) -> Option<T>
-where
-    T: TryFrom<OwnedVariant>,
-{
-    let v: OwnedVariant = proxy(conn, path, iface).await?.get_property(name).await.ok()?;
-    T::try_from(v).ok()
-}
-
 type Dict = HashMap<String, OwnedVariant>;
 
+/// All properties of one interface in a single round trip (a fraction of the cost of one call per property).
+async fn all(conn: &Connection, path: &str, iface: &str) -> Dict {
+    let Ok(props) = zbus::fdo::PropertiesProxy::builder(conn).destination(NM).path(path.to_owned()).build().await else { return Dict::new() };
+    let Ok(name) = zbus::names::InterfaceName::try_from(iface.to_owned()) else { return Dict::new() };
+    props.get_all(name.into()).await.unwrap_or_default().into_iter().collect()
+}
+
+fn get<T: TryFrom<OwnedVariant>>(d: &Dict, k: &str) -> Option<T> {
+    d.get(k).and_then(|v| T::try_from(v.clone()).ok())
+}
+
 fn dict_str(d: &Dict, k: &str) -> Option<String> {
-    d.get(k).and_then(|v| String::try_from(v.clone()).ok())
+    get::<String>(d, k)
 }
 
 pub fn band_of(mhz: u32) -> &'static str {
@@ -74,21 +77,21 @@ async fn ip_config(conn: &Connection, path: &str, iface: &str, v6: bool) -> (Vec
     if path.is_empty() || path == "/" {
         return (vec![], None, vec![]);
     }
-    let addrs: Vec<Dict> = prop(conn, path, iface, "AddressData").await.unwrap_or_default();
+    let d = all(conn, path, iface).await;
+    let addrs: Vec<Dict> = get(&d, "AddressData").unwrap_or_default();
     let list: Vec<String> = addrs
         .iter()
-        .filter_map(|d| {
-            let a = dict_str(d, "address")?;
-            let p = d.get("prefix").and_then(|v| u32::try_from(v.clone()).ok());
-            Some(match p {
-                Some(p) => format!("{a}/{p}"),
-                None => a,
+        .filter_map(|a| {
+            let addr = dict_str(a, "address")?;
+            Some(match get::<u32>(a, "prefix") {
+                Some(p) => format!("{addr}/{p}"),
+                None => addr,
             })
         })
         .collect();
-    let gw: Option<String> = prop::<String>(conn, path, iface, "Gateway").await.filter(|g| !g.is_empty());
+    let gw: Option<String> = get::<String>(&d, "Gateway").filter(|g| !g.is_empty());
     let dns: Vec<String> = if v6 {
-        let raw: Vec<Vec<u8>> = prop(conn, path, iface, "Nameservers").await.unwrap_or_default();
+        let raw: Vec<Vec<u8>> = get(&d, "Nameservers").unwrap_or_default();
         raw.iter()
             .filter(|b| b.len() == 16)
             .map(|b| {
@@ -98,8 +101,8 @@ async fn ip_config(conn: &Connection, path: &str, iface: &str, v6: bool) -> (Vec
             })
             .collect()
     } else {
-        let nd: Vec<Dict> = prop(conn, path, iface, "NameserverData").await.unwrap_or_default();
-        nd.iter().filter_map(|d| dict_str(d, "address")).collect()
+        let nd: Vec<Dict> = get(&d, "NameserverData").unwrap_or_default();
+        nd.iter().filter_map(|x| dict_str(x, "address")).collect()
     };
     (list, gw, dns)
 }
@@ -117,47 +120,42 @@ pub async fn details(conn: &Connection, iface: &str) -> Value {
         Err(_) => return unavailable("NetworkManager does not manage this interface", "Details come from NetworkManager; plain sysfs counters still work."),
     };
     let dp = dev.as_str().to_string();
-    let dev_if = "org.freedesktop.NetworkManager.Device";
-    let dtype: u32 = prop(conn, &dp, dev_if, "DeviceType").await.unwrap_or(0);
-    let ac: Option<OwnedObjectPath> = prop(conn, &dp, dev_if, "ActiveConnection").await;
-    let ip4: Option<OwnedObjectPath> = prop(conn, &dp, dev_if, "Ip4Config").await;
-    let ip6: Option<OwnedObjectPath> = prop(conn, &dp, dev_if, "Ip6Config").await;
-    let hw: Option<String> = prop(conn, &dp, dev_if, "HwAddress").await;
+    let dd = all(conn, &dp, "org.freedesktop.NetworkManager.Device").await;
+    let dtype: u32 = get(&dd, "DeviceType").unwrap_or(0);
+    let ac: Option<OwnedObjectPath> = get(&dd, "ActiveConnection");
+    let ip4: Option<OwnedObjectPath> = get(&dd, "Ip4Config");
+    let ip6: Option<OwnedObjectPath> = get(&dd, "Ip6Config");
+    let hw: Option<String> = get(&dd, "HwAddress");
 
     let mut connection_name = None;
-    if let Some(ac) = &ac
-        && ac.as_str() != "/" {
-            connection_name = prop::<String>(conn, ac.as_str(), "org.freedesktop.NetworkManager.Connection.Active", "Id").await;
+    if let Some(ac) = &ac {
+        if ac.as_str() != "/" {
+            connection_name = dict_str(&all(conn, ac.as_str(), "org.freedesktop.NetworkManager.Connection.Active").await, "Id");
         }
+    }
     let mut out = json!({
         "available": true, "iface": iface, "device_type": dtype,
         "connection": connection_name, "mac": hw,
     });
 
     if dtype == 2 {
-        let wl = "org.freedesktop.NetworkManager.Device.Wireless";
-        let ap: Option<OwnedObjectPath> = prop(conn, &dp, wl, "ActiveAccessPoint").await;
-        let bitrate: Option<u32> = prop(conn, &dp, wl, "Bitrate").await;
+        let wl = all(conn, &dp, "org.freedesktop.NetworkManager.Device.Wireless").await;
+        let ap: Option<OwnedObjectPath> = get(&wl, "ActiveAccessPoint");
+        let bitrate: Option<u32> = get(&wl, "Bitrate");
         if let Some(ap) = ap.filter(|a| a.as_str() != "/") {
-            let ai = "org.freedesktop.NetworkManager.AccessPoint";
-            let ssid: Vec<u8> = prop(conn, ap.as_str(), ai, "Ssid").await.unwrap_or_default();
-            let freq: u32 = prop(conn, ap.as_str(), ai, "Frequency").await.unwrap_or(0);
-            let strength: u8 = prop(conn, ap.as_str(), ai, "Strength").await.unwrap_or(0);
-            let flags: u32 = prop(conn, ap.as_str(), ai, "Flags").await.unwrap_or(0);
-            let wpa: u32 = prop(conn, ap.as_str(), ai, "WpaFlags").await.unwrap_or(0);
-            let rsn: u32 = prop(conn, ap.as_str(), ai, "RsnFlags").await.unwrap_or(0);
-            let bssid: Option<String> = prop(conn, ap.as_str(), ai, "HwAddress").await;
+            let a = all(conn, ap.as_str(), "org.freedesktop.NetworkManager.AccessPoint").await;
+            let ssid: Vec<u8> = get(&a, "Ssid").unwrap_or_default();
+            let freq: u32 = get(&a, "Frequency").unwrap_or(0);
             out["wifi"] = json!({
                 "ssid": String::from_utf8_lossy(&ssid), "frequency_mhz": freq, "band": band_of(freq),
-                "channel": channel_of(freq), "signal": strength, "link_mbps": bitrate.map(|k| k / 1000),
-                "security": security_of(flags, wpa, rsn), "bssid": bssid,
+                "channel": channel_of(freq), "signal": get::<u8>(&a, "Strength").unwrap_or(0), "link_mbps": bitrate.map(|k| k / 1000),
+                "security": security_of(get(&a, "Flags").unwrap_or(0), get(&a, "WpaFlags").unwrap_or(0), get(&a, "RsnFlags").unwrap_or(0)),
+                "bssid": dict_str(&a, "HwAddress"),
             });
         }
     }
-    let ic4 = "org.freedesktop.NetworkManager.IP4Config";
-    let ic6 = "org.freedesktop.NetworkManager.IP6Config";
-    let (a4, g4, d4) = ip_config(conn, ip4.as_ref().map(|p| p.as_str()).unwrap_or(""), ic4, false).await;
-    let (a6, g6, d6) = ip_config(conn, ip6.as_ref().map(|p| p.as_str()).unwrap_or(""), ic6, true).await;
+    let (a4, g4, d4) = ip_config(conn, ip4.as_ref().map(|p| p.as_str()).unwrap_or(""), "org.freedesktop.NetworkManager.IP4Config", false).await;
+    let (a6, g6, d6) = ip_config(conn, ip6.as_ref().map(|p| p.as_str()).unwrap_or(""), "org.freedesktop.NetworkManager.IP6Config", true).await;
     out["ipv4"] = json!(a4);
     out["ipv6"] = json!(a6);
     out["gateway"] = json!(g4.or(g6));
@@ -167,18 +165,18 @@ pub async fn details(conn: &Connection, iface: &str) -> Value {
 
     // VPN and metered flag from the manager.
     let mut vpn = json!({ "active": false });
-    let acs: Vec<OwnedObjectPath> = prop(conn, "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "ActiveConnections").await.unwrap_or_default();
+    let mgr = all(conn, "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager").await;
+    let acs: Vec<OwnedObjectPath> = get(&mgr, "ActiveConnections").unwrap_or_default();
     for a in acs {
-        let ai = "org.freedesktop.NetworkManager.Connection.Active";
-        let ty: Option<String> = prop(conn, a.as_str(), ai, "Type").await;
-        if matches!(ty.as_deref(), Some("vpn") | Some("wireguard")) || prop::<bool>(conn, a.as_str(), ai, "Vpn").await.unwrap_or(false) {
-            let id: Option<String> = prop(conn, a.as_str(), ai, "Id").await;
-            vpn = json!({ "active": true, "name": id, "type": ty });
+        let c = all(conn, a.as_str(), "org.freedesktop.NetworkManager.Connection.Active").await;
+        let ty = dict_str(&c, "Type");
+        if matches!(ty.as_deref(), Some("vpn") | Some("wireguard")) || get::<bool>(&c, "Vpn").unwrap_or(false) {
+            vpn = json!({ "active": true, "name": dict_str(&c, "Id"), "type": ty });
             break;
         }
     }
     out["vpn"] = vpn;
-    let metered: u32 = prop(conn, "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "Metered").await.unwrap_or(0);
+    let metered: u32 = get(&mgr, "Metered").unwrap_or(0);
     out["metered"] = json!(metered == 1 || metered == 3);
     out
 }

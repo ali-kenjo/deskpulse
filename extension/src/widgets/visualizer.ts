@@ -1,4 +1,5 @@
 /** Sound visualizer: Pillars, Silk, Halo and Aurora, driven by the daemon's spectrum stream. */
+import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
@@ -35,6 +36,8 @@ export class VisualizerWidget extends WidgetBase {
     private _onBattery = false;
     private _area!: St.DrawingArea;
     private _haloBox: St.Widget | null = null;
+    private _small: Cairo.ImageSurface | null = null;
+    private _smallCtx: Cairo.Context | null = null;
     private _cover: St.Widget | null = null;
     private _media: Json = {present: false};
     private _mediaTitle: St.Label | null = null;
@@ -193,21 +196,28 @@ export class VisualizerWidget extends WidgetBase {
         }
     }
 
+    /** Soft designs are rasterised at half density and scaled up when painted: a quarter of the pixels to fill. */
+    private get ratio(): number {
+        return this._name === 'silk' || this._name === 'aurora' ? 2 : 1;
+    }
+
     private makeArea(expand: boolean): St.DrawingArea {
         const area = this.canvas(-1, (cr, w, h) => this.drawFrame(cr, w, h), expand);
         area.y_expand = expand;
-        area.connect('notify::allocation', () => {
-            const box = area.get_allocation_box();
-            const w = Math.round(box.x2 - box.x1);
-            const h = Math.round(box.y2 - box.y1);
-            if (w > 8 && h > 8 && (Math.abs(w - this._canvasW) > 3 || Math.abs(h - this._canvasH) > 3)) {
-                this._canvasW = w;
-                this._canvasH = h;
-                this.updateBands();
-            }
-            this.positionCover();
-        });
+        area.connect('notify::allocation', () => this.onAreaSize(area));
         return area;
+    }
+
+    private onAreaSize(actor: St.Widget): void {
+        const box = actor.get_allocation_box();
+        const w = Math.round(box.x2 - box.x1);
+        const h = Math.round(box.y2 - box.y1);
+        if (w > 8 && h > 8 && (Math.abs(w - this._canvasW) > 3 || Math.abs(h - this._canvasH) > 3)) {
+            this._canvasW = w;
+            this._canvasH = h;
+            this.updateBands();
+        }
+        this.positionCover();
     }
 
     protected buildDetail(box: St.BoxLayout): void {
@@ -423,7 +433,33 @@ export class VisualizerWidget extends WidgetBase {
     private drawFrame(cr: Ctx, w: number, h: number): void {
         this._colors.palette = this.palette;
         this._colors.mode = this.colorMode;
-        this._design.draw(cr, w, h, this.env(), this._input);
+        const r = this.ratio;
+        if (r === 1) {
+            this._design.draw(cr, w, h, this.env(), this._input);
+            return;
+        }
+        // Render into a small image, then paint it scaled up with bilinear filtering.
+        const sw = Math.max(2, Math.ceil(w / r));
+        const sh = Math.max(2, Math.ceil(h / r));
+        if (!this._small || this._small.getWidth() !== sw || this._small.getHeight() !== sh) {
+            this._smallCtx?.$dispose();
+            this._small = new Cairo.ImageSurface(Cairo.Format.ARGB32, sw, sh);
+            this._smallCtx = new Cairo.Context(this._small);
+        }
+        const sc = this._smallCtx as Cairo.Context;
+        sc.save();
+        sc.setOperator(Cairo.Operator.CLEAR);
+        sc.paint();
+        sc.restore();
+        sc.save();
+        sc.scale(1 / r, 1 / r);
+        this._design.draw(sc, sw * r, sh * r, this.env(), this._input);
+        sc.restore();
+        cr.save();
+        cr.scale(r, r);
+        cr.setSourceSurface(this._small, 0, 0);
+        cr.paint();
+        cr.restore();
     }
 
     // ------------------------------------------------------------ misc
@@ -460,6 +496,9 @@ export class VisualizerWidget extends WidgetBase {
 
     override destroy(): void {
         this.stopLoop();
+        this._smallCtx?.$dispose();
+        this._smallCtx = null;
+        this._small = null;
         this._timeline?.run_dispose();
         this._timeline = null;
         this._nowPlaying?.destroy();

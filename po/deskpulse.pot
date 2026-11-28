@@ -1,0 +1,802 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR Ali Kenjo
+# This file is distributed under the same license as the deskpulse package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: deskpulse 0.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/ali-kenjo/deskpulse/issues\n"
+"POT-Creation-Date: 2026-11-28 18:02+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: extension/src/edit.ts:209
+msgid "Edit widgets"
+msgstr ""
+
+#: extension/src/edit.ts:218
+msgid "Undo"
+msgstr ""
+
+#: extension/src/edit.ts:223
+msgid "Reset layout"
+msgstr ""
+
+#: extension/src/edit.ts:228 extension/src/prefs.ts:445
+msgid "Done"
+msgstr ""
+
+#: extension/src/extension.ts:228
+msgid "Deskpulse is ready"
+msgstr ""
+
+#: extension/src/extension.ts:229
+msgid ""
+"Your widgets are on the right side of the desktop. Press Super+Alt+W to "
+"arrange them, or open Settings from the Extensions app to customise them."
+msgstr ""
+
+#: extension/src/prefs.ts:263
+msgid "Look"
+msgstr ""
+
+#: extension/src/prefs.ts:272
+msgid "Units"
+msgstr ""
+
+#: extension/src/prefs.ts:277
+msgid "Polling"
+msgstr ""
+
+#: extension/src/prefs.ts:277
+msgid "How often data is read. Slower polling saves power."
+msgstr ""
+
+#: extension/src/prefs.ts:284
+msgid "Settings backup"
+msgstr ""
+
+#: extension/src/prefs.ts:292
+msgid "Export Deskpulse settings"
+msgstr ""
+
+#: extension/src/prefs.ts:313
+msgid "Import Deskpulse settings"
+msgstr ""
+
+#: extension/src/prefs.ts:341
+msgid "Arranging widgets"
+msgstr ""
+
+#: extension/src/prefs.ts:347
+msgid "Reset"
+msgstr ""
+
+#: extension/src/prefs.ts:362
+msgid "Each widget of this kind has its own settings."
+msgstr ""
+
+#: extension/src/prefs.ts:362
+msgid ""
+"There is no widget of this kind on the desktop. Start editing the layout to "
+"add one."
+msgstr ""
+
+#: extension/src/prefs.ts:391
+msgid "Sound visualizer defaults"
+msgstr ""
+
+#: extension/src/prefs.ts:391
+msgid "Used by new visualizers; each widget can override them."
+msgstr ""
+
+#: extension/src/prefs.ts:395
+msgid "Audio source"
+msgstr ""
+
+#: extension/src/prefs.ts:395
+msgid ""
+"Output devices are monitored while they play; inputs use the microphone."
+msgstr ""
+
+#: extension/src/prefs.ts:397
+msgid "Default output"
+msgstr ""
+
+#: extension/src/prefs.ts:412
+msgid "Now playing"
+msgstr ""
+
+#: extension/src/prefs.ts:421
+msgid "Connection"
+msgstr ""
+
+#: extension/src/prefs.ts:437
+msgid "Public IP address"
+msgstr ""
+
+#: extension/src/prefs.ts:437
+msgid "Off by default. When on, the lookup service learns your public address."
+msgstr ""
+
+#: extension/src/prefs.ts:441 extension/src/widgets/network.ts:111
+msgid "Data usage"
+msgstr ""
+
+#: extension/src/prefs.ts:445 extension/src/prefs.ts:575
+msgid "Daemon not running"
+msgstr ""
+
+#: extension/src/prefs.ts:453
+msgid "Notifications"
+msgstr ""
+
+#: extension/src/prefs.ts:463
+msgid "Rules"
+msgstr ""
+
+#: extension/src/prefs.ts:463
+msgid ""
+"Each rule fires once when its value stays above the limit for the duration, "
+"then waits for the cooldown. Limit 0 means: the sensor’s own limit minus 10 "
+"°C (90 °C if none)."
+msgstr ""
+
+#: extension/src/prefs.ts:489
+msgid "Privacy"
+msgstr ""
+
+#: extension/src/prefs.ts:490
+msgid ""
+"Deskpulse sends no telemetry. The only network requests are the optional "
+"public-IP lookup and album-art addresses given by your media player; both "
+"can be switched off."
+msgstr ""
+
+#: extension/src/prefs.ts:499
+msgid "Daemon"
+msgstr ""
+
+#: extension/src/prefs.ts:500
+msgid "deskpulsed"
+msgstr ""
+
+#: extension/src/prefs.ts:500
+msgid "Checking…"
+msgstr ""
+
+#: extension/src/prefs.ts:501
+msgid "Restart"
+msgstr ""
+
+#: extension/src/prefs.ts:505
+msgid "Running"
+msgstr ""
+
+#: extension/src/prefs.ts:505
+msgid "Not running. It starts when the extension asks for data."
+msgstr ""
+
+#: extension/src/prefs.ts:528
+msgid "Optional features that need your password"
+msgstr ""
+
+#: extension/src/prefs.ts:529
+msgid "Result"
+msgstr ""
+
+#: extension/src/prefs.ts:529
+msgid "Nothing requested yet"
+msgstr ""
+
+#: extension/src/prefs.ts:531 extension/src/widgets/ram.ts:194
+msgid "Waiting for authentication…"
+msgstr ""
+
+#: extension/src/prefs.ts:542
+msgid "What was detected"
+msgstr ""
+
+#: extension/src/prefs.ts:542
+msgid "Features that are not available show the reason and how to fix it."
+msgstr ""
+
+#: extension/src/prefs.ts:551 extension/src/widgets/ram.ts:94
+msgid "Available"
+msgstr ""
+
+#: extension/src/prefs.ts:557
+msgid "The daemon is not running"
+msgstr ""
+
+#: extension/src/prefs.ts:557
+msgid "Capabilities appear once deskpulsed is started."
+msgstr ""
+
+#: extension/src/prefs.ts:563
+msgid "Refresh"
+msgstr ""
+
+#: extension/src/prefs.ts:568
+msgid "Support"
+msgstr ""
+
+#: extension/src/prefs.ts:574
+msgid "Copied"
+msgstr ""
+
+#: extension/src/prefs.ts:586
+msgid "Deskpulse"
+msgstr ""
+
+#: extension/src/prefs.ts:586
+msgid "Version"
+msgstr ""
+
+#: extension/src/prefs.ts:587
+msgid "Author"
+msgstr ""
+
+#: extension/src/prefs.ts:588
+msgid "License"
+msgstr ""
+
+#: extension/src/prefs.ts:589
+msgid "Source code and bug reports"
+msgstr ""
+
+#: extension/src/widgets/clock.ts:50
+msgid "Time & Date"
+msgstr ""
+
+#: extension/src/widgets/clock.ts:156
+msgid "World clocks"
+msgstr ""
+
+#: extension/src/widgets/clock.ts:266
+msgid ""
+"No world clocks. Add cities in GNOME Clocks or list time zones in this "
+"widget’s settings."
+msgstr ""
+
+#: extension/src/widgets/clock.ts:275 extension/src/widgets/network.ts:183
+msgid "Today"
+msgstr ""
+
+#: extension/src/widgets/clock.ts:275
+msgid "Tomorrow"
+msgstr ""
+
+#: extension/src/widgets/clock.ts:275
+msgid "Yesterday"
+msgstr ""
+
+#: extension/src/widgets/clock.ts:305
+msgid "Week"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:37
+msgid "CPU"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:93
+msgid "Load"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:107
+msgid "Threads"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:111
+msgid "Status"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:117
+msgid "Load average"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:118
+msgid "Uptime"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:119
+msgid "Processes / threads"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:120
+msgid "Governor"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:121
+msgid "Energy preference"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:122
+msgid "Turbo"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:123
+msgid "Power profile"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:124
+msgid "Package power"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:126 extension/src/widgets/ram.ts:102
+msgid "Top processes"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:129
+msgid "About this CPU"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:144
+msgid "Model"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:145
+msgid "Code name"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:146
+msgid "Cores / threads"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:147
+msgid "Base / max clock"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:150
+msgid "Cache L1d / L1i"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:151
+msgid "Cache L2 / L3"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:153
+msgid "Instruction sets"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:154
+msgid "Microcode"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:156
+msgid "Power limits"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:159
+msgid "Mitigations"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:159
+msgid "active"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:159
+msgid "not affected"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:159
+msgid "open"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:222
+msgid "Throttling"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:245
+msgid "User"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:245
+msgid "System"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:245
+msgid "I/O wait"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:255 extension/src/widgets/cpu.ts:256
+#: extension/src/widgets/cpu.ts:257 extension/src/widgets/cpu.ts:258
+#: extension/src/widgets/gpu.ts:136 extension/src/widgets/gpu.ts:218
+#: extension/src/widgets/network.ts:180 extension/src/widgets/ram.ts:165
+#: extension/src/widgets/ram.ts:236
+msgid "Not available"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:257
+msgid "On"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:257 extension/src/widgets/network.ts:152
+#: extension/src/widgets/ram.ts:234
+msgid "Off"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:260
+msgid "Not available, see Settings → Diagnostics"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:265 extension/src/widgets/ram.ts:242
+msgid "processes"
+msgstr ""
+
+#: extension/src/widgets/cpu.ts:265 extension/src/widgets/ram.ts:242
+msgid "1 process"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:36 extension/src/widgets/gpu.ts:93
+msgid "GPU"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:103
+msgid "No graphics device found"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:103
+msgid "Waiting for the Deskpulse daemon…"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:136
+msgid "Sleeping, power saving"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:142
+msgid "Powered down, not queried. It wakes when an app needs it."
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:169 extension/src/widgets/gpu.ts:211
+msgid "VRAM"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:185
+msgid "Graphics mode (PRIME)"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:189
+msgid "Driver"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:189
+msgid "none"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:190
+msgid "Power state"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:193
+msgid ""
+"The GPU is powered down to save battery. Deskpulse does not wake it; "
+"readings appear when an app uses it."
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:203
+msgid "Utilisation"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:204
+msgid "Memory controller"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:205
+msgid "Encoder / decoder"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:206
+msgid "Temperature"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:209
+msgid "Slowdown / shutdown"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:210
+msgid "Junction / memory"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:212
+msgid "Core clock"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:213
+msgid "Memory clock"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:214
+msgid "Performance state"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:216
+msgid "Clock limits"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:216 extension/src/widgets/ram.ts:230
+msgid "None"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:218
+msgid "Power draw / limit"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:219
+msgid "Fan"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:219
+msgid "Not available (laptop)"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:222
+msgid "PCIe link"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:226
+msgid "Processes"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:239
+msgid "Driver version"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:240
+msgid "CUDA version"
+msgstr ""
+
+#: extension/src/widgets/gpu.ts:241
+msgid "VBIOS"
+msgstr ""
+
+#: extension/src/widgets/network.ts:37
+msgid "Network"
+msgstr ""
+
+#: extension/src/widgets/network.ts:85
+msgid "Download"
+msgstr ""
+
+#: extension/src/widgets/network.ts:86
+msgid "Upload"
+msgstr ""
+
+#: extension/src/widgets/network.ts:123
+msgid "Interface"
+msgstr ""
+
+#: extension/src/widgets/network.ts:130
+msgid "Network name (SSID)"
+msgstr ""
+
+#: extension/src/widgets/network.ts:131
+msgid "Band / channel"
+msgstr ""
+
+#: extension/src/widgets/network.ts:131
+msgid "channel"
+msgstr ""
+
+#: extension/src/widgets/network.ts:132
+msgid "Link rate"
+msgstr ""
+
+#: extension/src/widgets/network.ts:133
+msgid "Security"
+msgstr ""
+
+#: extension/src/widgets/network.ts:134
+msgid "Signal"
+msgstr ""
+
+#: extension/src/widgets/network.ts:138
+msgid "IPv4"
+msgstr ""
+
+#: extension/src/widgets/network.ts:139
+msgid "IPv6"
+msgstr ""
+
+#: extension/src/widgets/network.ts:140
+msgid "Gateway"
+msgstr ""
+
+#: extension/src/widgets/network.ts:142
+msgid "DNS"
+msgstr ""
+
+#: extension/src/widgets/network.ts:143
+msgid "MAC address"
+msgstr ""
+
+#: extension/src/widgets/network.ts:152 extension/src/widgets/network.ts:253
+msgid "VPN"
+msgstr ""
+
+#: extension/src/widgets/network.ts:152
+msgid "Connected"
+msgstr ""
+
+#: extension/src/widgets/network.ts:153
+msgid "Metered connection"
+msgstr ""
+
+#: extension/src/widgets/network.ts:153
+msgid "Yes"
+msgstr ""
+
+#: extension/src/widgets/network.ts:153
+msgid "No"
+msgstr ""
+
+#: extension/src/widgets/network.ts:155
+msgid "no reply"
+msgstr ""
+
+#: extension/src/widgets/network.ts:156
+msgid "Latency to gateway"
+msgstr ""
+
+#: extension/src/widgets/network.ts:157
+msgid "Latency to"
+msgstr ""
+
+#: extension/src/widgets/network.ts:158
+msgid "Public IP"
+msgstr ""
+
+#: extension/src/widgets/network.ts:175
+msgid "Data usage tracking is off. Turn it on in Settings → Network."
+msgstr ""
+
+#: extension/src/widgets/network.ts:183
+msgid "This month"
+msgstr ""
+
+#: extension/src/widgets/network.ts:183
+msgid "30 days"
+msgstr ""
+
+#: extension/src/widgets/network.ts:200
+msgid "Downloaded"
+msgstr ""
+
+#: extension/src/widgets/network.ts:201
+msgid "Uploaded"
+msgstr ""
+
+#: extension/src/widgets/network.ts:203
+msgid "Cycle started"
+msgstr ""
+
+#: extension/src/widgets/network.ts:224
+msgid "Click again to erase all totals"
+msgstr ""
+
+#: extension/src/widgets/network.ts:224
+msgid "Reset data usage"
+msgstr ""
+
+#: extension/src/widgets/network.ts:247
+msgid "Not connected"
+msgstr ""
+
+#: extension/src/widgets/network.ts:250
+msgid "Wi-Fi"
+msgstr ""
+
+#: extension/src/widgets/network.ts:256
+msgid "Ethernet"
+msgstr ""
+
+#: extension/src/widgets/nowplaying.ts:63
+#: extension/src/widgets/nowplaying.ts:103
+#: extension/src/widgets/visualizer.ts:175
+#: extension/src/widgets/visualizer.ts:296
+msgid "Nothing playing"
+msgstr ""
+
+#: extension/src/widgets/nowplaying.ts:103
+#: extension/src/widgets/visualizer.ts:296
+msgid "Unknown title"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:32 extension/src/widgets/ram.ts:88
+msgid "Memory"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:95
+msgid "Buffers / cache"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:96
+msgid "Shared"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:97 extension/src/widgets/ram.ts:213
+msgid "Swap"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:98
+msgid "zram"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:99
+msgid "zswap"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:100
+msgid "Memory pressure (10 s)"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:105
+msgid "Memory modules"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:140
+msgid "Empty"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:169
+msgid "Read memory details"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:178
+msgid "Installed / usable"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:179
+msgid "Board maximum"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:180
+msgid "Channel mode"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:180
+msgid "worked out from"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:184
+msgid "Size / type"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:185
+msgid "Speed (rated / running)"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:186
+msgid "Maker / part"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:187
+msgid "Rank / voltage"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:188
+msgid "Serial"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:211
+msgid "of"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:213
+msgid "No swap"
+msgstr ""
+
+#: extension/src/widgets/ram.ts:232
+msgid "Not present"
+msgstr ""
+
+#: extension/src/widgets/visualizer.ts:67
+msgid "Sound"
+msgstr ""

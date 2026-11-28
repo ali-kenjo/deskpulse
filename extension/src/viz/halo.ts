@@ -102,11 +102,7 @@ export class Halo implements Design {
                     cr.fill();
                 }
                 if (len < 1) continue;
-                const tip = env.colors.tip(c, input.beat * 0.5);
-                const grad = new Cairo.LinearGradient(g.cx + sx * r0, g.cy + sy * r0, g.cx + sx * (r0 + len), g.cy + sy * (r0 + len));
-                grad.addColorStopRGBA(0, c.r, c.g, c.b, 0.85);
-                grad.addColorStopRGBA(1, tip.r, tip.g, tip.b, 1);
-                cr.setSource(grad);
+                setColor(cr, env.colors.tip(c, input.beat * 0.5), 0.95);
                 cr.moveTo(g.cx + sx * r0, g.cy + sy * r0);
                 cr.lineTo(g.cx + sx * (r0 + len), g.cy + sy * (r0 + len));
                 cr.stroke();

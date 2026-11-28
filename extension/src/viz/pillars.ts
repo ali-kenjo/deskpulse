@@ -68,23 +68,25 @@ export class Pillars implements Design {
                 this.drawLed(cr, x, bw, baseline, usableH, lvl, capLvl, base, tip, env);
                 continue;
             }
-            const draw = (alpha: number, grow: number) => {
-                const g = new Cairo.LinearGradient(0, baseline, 0, baseline - barH);
-                g.addColorStopRGBA(0, base.r, base.g, base.b, base.a * alpha);
-                g.addColorStopRGBA(1, tip.r, tip.g, tip.b, tip.a * alpha);
-                if (this.variant === 'mirror') {
-                    capsule(cr, x - grow, baseline - barH - grow, bw + grow * 2, barH * 2 + grow * 2);
-                } else {
-                    capsule(cr, x - grow, baseline - barH - grow, bw + grow * 2, barH + grow * 2);
-                }
-                cr.setSource(g);
-                cr.fill();
+            const shape = (grow: number) => {
+                if (this.variant === 'mirror') capsule(cr, x - grow, baseline - barH - grow, bw + grow * 2, barH * 2 + grow * 2);
+                else capsule(cr, x - grow, baseline - barH - grow, bw + grow * 2, barH + grow * 2);
             };
-            if (glow) {
-                draw(0.07, 6);
-                draw(0.13, 3);
+            if (glow && lvl > 0.06) {
+                // Glow = wider, low-opacity copies in a flat colour (no blur, no gradient: cheap).
+                shape(6);
+                setColor(cr, tip, 0.07);
+                cr.fill();
+                shape(3);
+                setColor(cr, tip, 0.13);
+                cr.fill();
             }
-            draw(1, 0);
+            const g = new Cairo.LinearGradient(0, baseline, 0, baseline - barH);
+            g.addColorStopRGBA(0, base.r, base.g, base.b, base.a);
+            g.addColorStopRGBA(1, tip.r, tip.g, tip.b, tip.a);
+            shape(0);
+            cr.setSource(g);
+            cr.fill();
             // peak caps
             if (capLvl * usableH > barH + 1) {
                 setColor(cr, tip, 0.9);

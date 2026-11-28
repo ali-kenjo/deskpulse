@@ -525,6 +525,7 @@ impl Engine {
             }
         };
 
+        let t_cpu = Instant::now();
         if due(self, "cpu") {
             let expanded = self.any_expanded(&["cpu"]);
             let v = match &self.mock {
@@ -537,6 +538,7 @@ impl Engine {
             vals.insert("cpu", v);
             self.last.insert("cpu", now);
         }
+        let t_ram = Instant::now();
         if due(self, "ram") {
             let v = match &self.mock {
                 Some(m) => m.ram(),
@@ -547,6 +549,7 @@ impl Engine {
             vals.insert("ram", v);
             self.last.insert("ram", now);
         }
+        let t_gpu = Instant::now();
         if due(self, "gpu") {
             let procs = self.any_expanded(&["gpu"]);
             let v = match &self.mock {
@@ -575,6 +578,7 @@ impl Engine {
             vals.insert("gpu", v);
             self.last.insert("gpu", now);
         }
+        let t_net = Instant::now();
         if due(self, "net") {
             let cfg = self.a.shared.config.lock().unwrap().clone();
             let mut v = match &self.mock {
@@ -589,6 +593,14 @@ impl Engine {
             vals.insert("net", v);
             self.last.insert("net", now);
         }
+
+        tracing::debug!(
+            cpu_us = t_ram.duration_since(t_cpu).as_micros() as u64,
+            ram_us = t_gpu.duration_since(t_ram).as_micros() as u64,
+            gpu_us = t_net.duration_since(t_gpu).as_micros() as u64,
+            net_us = t_net.elapsed().as_micros() as u64,
+            "tick cost"
+        );
 
         // Process lists only while an expanded view needs them (every ≥ 2 s).
         if self.any_expanded(&["cpu", "ram"]) && self.last_procs.is_none_or(|l| l.elapsed() >= Duration::from_millis(2000)) {

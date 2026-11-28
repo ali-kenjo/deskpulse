@@ -1,0 +1,558 @@
+# German translation for Deskpulse.
+# Copyright (C) Ali Kenjo
+# This file is distributed under the same license as the Deskpulse package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deskpulse 0.1.0\n"
+"PO-Revision-Date: 2026-11-28 16:00+0100\n"
+"Last-Translator: Ali Kenjo\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Edit widgets"
+msgstr "Widgets bearbeiten"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Reset layout"
+msgstr "Layout zurücksetzen"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Deskpulse is ready"
+msgstr "Deskpulse ist bereit"
+
+msgid "Look"
+msgstr "Aussehen"
+
+msgid "Units"
+msgstr "Einheiten"
+
+msgid "Polling"
+msgstr "Abfrage"
+
+msgid "How often data is read. Slower polling saves power."
+msgstr "Wie oft Daten gelesen werden. Langsameres Abfragen spart Strom."
+
+msgid "Settings backup"
+msgstr "Einstellungen sichern"
+
+msgid "Export Deskpulse settings"
+msgstr "Deskpulse-Einstellungen exportieren"
+
+msgid "Import Deskpulse settings"
+msgstr "Deskpulse-Einstellungen importieren"
+
+msgid "Arranging widgets"
+msgstr "Widgets anordnen"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "Each widget of this kind has its own settings."
+msgstr "Jedes Widget dieser Art hat eigene Einstellungen."
+
+msgid "Sound visualizer defaults"
+msgstr "Standard für Klang-Visualisierer"
+
+msgid "Used by new visualizers; each widget can override them."
+msgstr "Für neue Visualisierer; jedes Widget kann sie überschreiben."
+
+msgid "Audio source"
+msgstr "Audioquelle"
+
+msgid "Default output"
+msgstr "Standardausgabe"
+
+msgid "Now playing"
+msgstr "Aktuelle Wiedergabe"
+
+msgid "Connection"
+msgstr "Verbindung"
+
+msgid "Public IP address"
+msgstr "Öffentliche IP-Adresse"
+
+msgid "Off by default. When on, the lookup service learns your public address."
+msgstr "Standardmäßig aus. Wenn an, erfährt der Abfragedienst Ihre öffentliche Adresse."
+
+msgid "Data usage"
+msgstr "Datenverbrauch"
+
+msgid "Daemon not running"
+msgstr "Daemon läuft nicht"
+
+msgid "Notifications"
+msgstr "Benachrichtigungen"
+
+msgid "Rules"
+msgstr "Regeln"
+
+msgid "Privacy"
+msgstr "Datenschutz"
+
+msgid "Daemon"
+msgstr "Daemon"
+
+msgid "Checking…"
+msgstr "Wird geprüft …"
+
+msgid "Restart"
+msgstr "Neu starten"
+
+msgid "Running"
+msgstr "Läuft"
+
+msgid "Not running. It starts when the extension asks for data."
+msgstr "Läuft nicht. Er startet, sobald die Erweiterung Daten anfordert."
+
+msgid "Optional features that need your password"
+msgstr "Optionale Funktionen, die Ihr Passwort brauchen"
+
+msgid "Result"
+msgstr "Ergebnis"
+
+msgid "Nothing requested yet"
+msgstr "Noch nichts angefordert"
+
+msgid "Waiting for authentication…"
+msgstr "Warte auf Authentifizierung …"
+
+msgid "What was detected"
+msgstr "Was erkannt wurde"
+
+msgid "Features that are not available show the reason and how to fix it."
+msgstr "Nicht verfügbare Funktionen zeigen den Grund und die Abhilfe."
+
+msgid "Available"
+msgstr "Verfügbar"
+
+msgid "The daemon is not running"
+msgstr "Der Daemon läuft nicht"
+
+msgid "Capabilities appear once deskpulsed is started."
+msgstr "Die Fähigkeiten erscheinen, sobald deskpulsed gestartet ist."
+
+msgid "Refresh"
+msgstr "Aktualisieren"
+
+msgid "Support"
+msgstr "Support"
+
+msgid "Copied"
+msgstr "Kopiert"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Author"
+msgstr "Autor"
+
+msgid "License"
+msgstr "Lizenz"
+
+msgid "Source code and bug reports"
+msgstr "Quellcode und Fehlerberichte"
+
+msgid "Time & Date"
+msgstr "Zeit & Datum"
+
+msgid "World clocks"
+msgstr "Weltzeituhren"
+
+msgid "Today"
+msgstr "Heute"
+
+msgid "Tomorrow"
+msgstr "Morgen"
+
+msgid "Yesterday"
+msgstr "Gestern"
+
+msgid "Week"
+msgstr "Woche"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Load"
+msgstr "Last"
+
+msgid "Threads"
+msgstr "Threads"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Load average"
+msgstr "Durchschnittslast"
+
+msgid "Uptime"
+msgstr "Laufzeit"
+
+msgid "Processes / threads"
+msgstr "Prozesse / Threads"
+
+msgid "Governor"
+msgstr "Governor"
+
+msgid "Energy preference"
+msgstr "Energiepräferenz"
+
+msgid "Turbo"
+msgstr "Turbo"
+
+msgid "Power profile"
+msgstr "Energieprofil"
+
+msgid "Package power"
+msgstr "Paket-Leistung"
+
+msgid "Top processes"
+msgstr "Top-Prozesse"
+
+msgid "About this CPU"
+msgstr "Über diese CPU"
+
+msgid "Model"
+msgstr "Modell"
+
+msgid "Code name"
+msgstr "Codename"
+
+msgid "Cores / threads"
+msgstr "Kerne / Threads"
+
+msgid "Base / max clock"
+msgstr "Basis- / Maximaltakt"
+
+msgid "Cache L1d / L1i"
+msgstr "Cache L1d / L1i"
+
+msgid "Cache L2 / L3"
+msgstr "Cache L2 / L3"
+
+msgid "Instruction sets"
+msgstr "Befehlssätze"
+
+msgid "Microcode"
+msgstr "Mikrocode"
+
+msgid "Power limits"
+msgstr "Leistungsgrenzen"
+
+msgid "Mitigations"
+msgstr "Gegenmaßnahmen"
+
+msgid "active"
+msgstr "aktiv"
+
+msgid "not affected"
+msgstr "nicht betroffen"
+
+msgid "open"
+msgstr "offen"
+
+msgid "Throttling"
+msgstr "Drosselung"
+
+msgid "User"
+msgstr "Benutzer"
+
+msgid "System"
+msgstr "System"
+
+msgid "I/O wait"
+msgstr "E/A-Wartezeit"
+
+msgid "Not available"
+msgstr "Nicht verfügbar"
+
+msgid "On"
+msgstr "An"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Not available, see Settings → Diagnostics"
+msgstr "Nicht verfügbar, siehe Einstellungen → Diagnose"
+
+msgid "processes"
+msgstr "Prozesse"
+
+msgid "1 process"
+msgstr "1 Prozess"
+
+msgid "GPU"
+msgstr "GPU"
+
+msgid "No graphics device found"
+msgstr "Kein Grafikgerät gefunden"
+
+msgid "Waiting for the Deskpulse daemon…"
+msgstr "Warte auf den Deskpulse-Daemon …"
+
+msgid "Sleeping, power saving"
+msgstr "Schläft, spart Strom"
+
+msgid "Powered down, not queried. It wakes when an app needs it."
+msgstr "Heruntergefahren, wird nicht abgefragt. Sie wacht auf, wenn eine App sie braucht."
+
+msgid "VRAM"
+msgstr "VRAM"
+
+msgid "Graphics mode (PRIME)"
+msgstr "Grafikmodus (PRIME)"
+
+msgid "Driver"
+msgstr "Treiber"
+
+msgid "none"
+msgstr "keiner"
+
+msgid "Power state"
+msgstr "Energiezustand"
+
+msgid "Utilisation"
+msgstr "Auslastung"
+
+msgid "Memory controller"
+msgstr "Speichercontroller"
+
+msgid "Encoder / decoder"
+msgstr "Encoder / Decoder"
+
+msgid "Temperature"
+msgstr "Temperatur"
+
+msgid "Slowdown / shutdown"
+msgstr "Drosselung / Abschaltung"
+
+msgid "Junction / memory"
+msgstr "Junction / Speicher"
+
+msgid "Core clock"
+msgstr "Kerntakt"
+
+msgid "Memory clock"
+msgstr "Speichertakt"
+
+msgid "Performance state"
+msgstr "Leistungsstufe"
+
+msgid "Clock limits"
+msgstr "Taktgrenzen"
+
+msgid "None"
+msgstr "Keine"
+
+msgid "Power draw / limit"
+msgstr "Leistungsaufnahme / Grenze"
+
+msgid "Fan"
+msgstr "Lüfter"
+
+msgid "Not available (laptop)"
+msgstr "Nicht verfügbar (Laptop)"
+
+msgid "PCIe link"
+msgstr "PCIe-Link"
+
+msgid "Processes"
+msgstr "Prozesse"
+
+msgid "Driver version"
+msgstr "Treiberversion"
+
+msgid "CUDA version"
+msgstr "CUDA-Version"
+
+msgid "VBIOS"
+msgstr "VBIOS"
+
+msgid "Network"
+msgstr "Netzwerk"
+
+msgid "Download"
+msgstr "Download"
+
+msgid "Upload"
+msgstr "Upload"
+
+msgid "Interface"
+msgstr "Schnittstelle"
+
+msgid "Network name (SSID)"
+msgstr "Netzwerkname (SSID)"
+
+msgid "Band / channel"
+msgstr "Band / Kanal"
+
+msgid "channel"
+msgstr "Kanal"
+
+msgid "Link rate"
+msgstr "Verbindungsrate"
+
+msgid "Security"
+msgstr "Sicherheit"
+
+msgid "Signal"
+msgstr "Signal"
+
+msgid "IPv4"
+msgstr "IPv4"
+
+msgid "IPv6"
+msgstr "IPv6"
+
+msgid "Gateway"
+msgstr "Gateway"
+
+msgid "DNS"
+msgstr "DNS"
+
+msgid "MAC address"
+msgstr "MAC-Adresse"
+
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Connected"
+msgstr "Verbunden"
+
+msgid "Metered connection"
+msgstr "Getaktete Verbindung"
+
+msgid "Yes"
+msgstr "Ja"
+
+msgid "No"
+msgstr "Nein"
+
+msgid "no reply"
+msgstr "keine Antwort"
+
+msgid "Latency to gateway"
+msgstr "Latenz zum Gateway"
+
+msgid "Latency to"
+msgstr "Latenz zu"
+
+msgid "Public IP"
+msgstr "Öffentliche IP"
+
+msgid "Data usage tracking is off. Turn it on in Settings → Network."
+msgstr "Die Verbrauchserfassung ist aus. Aktivieren unter Einstellungen → Netzwerk."
+
+msgid "This month"
+msgstr "Dieser Monat"
+
+msgid "30 days"
+msgstr "30 Tage"
+
+msgid "Downloaded"
+msgstr "Heruntergeladen"
+
+msgid "Uploaded"
+msgstr "Hochgeladen"
+
+msgid "Cycle started"
+msgstr "Zyklus begann"
+
+msgid "Click again to erase all totals"
+msgstr "Nochmal klicken, um alle Summen zu löschen"
+
+msgid "Reset data usage"
+msgstr "Datenverbrauch zurücksetzen"
+
+msgid "Not connected"
+msgstr "Nicht verbunden"
+
+msgid "Wi-Fi"
+msgstr "WLAN"
+
+msgid "Ethernet"
+msgstr "Ethernet"
+
+msgid "Nothing playing"
+msgstr "Keine Wiedergabe"
+
+msgid "Unknown title"
+msgstr "Unbekannter Titel"
+
+msgid "Memory"
+msgstr "Speicher"
+
+msgid "Buffers / cache"
+msgstr "Puffer / Cache"
+
+msgid "Shared"
+msgstr "Gemeinsam"
+
+msgid "Swap"
+msgstr "Auslagerung"
+
+msgid "zram"
+msgstr "zram"
+
+msgid "zswap"
+msgstr "zswap"
+
+msgid "Memory pressure (10 s)"
+msgstr "Speicherdruck (10 s)"
+
+msgid "Memory modules"
+msgstr "Speichermodule"
+
+msgid "Empty"
+msgstr "Leer"
+
+msgid "Read memory details"
+msgstr "Speicherdetails lesen"
+
+msgid "Installed / usable"
+msgstr "Eingebaut / nutzbar"
+
+msgid "Board maximum"
+msgstr "Maximum des Mainboards"
+
+msgid "Channel mode"
+msgstr "Kanalmodus"
+
+msgid "worked out from"
+msgstr "abgeleitet aus"
+
+msgid "Size / type"
+msgstr "Größe / Typ"
+
+msgid "Speed (rated / running)"
+msgstr "Takt (Nennwert / aktuell)"
+
+msgid "Maker / part"
+msgstr "Hersteller / Teil"
+
+msgid "Rank / voltage"
+msgstr "Rank / Spannung"
+
+msgid "Serial"
+msgstr "Seriennummer"
+
+msgid "of"
+msgstr "von"
+
+msgid "No swap"
+msgstr "Keine Auslagerung"
+
+msgid "Not present"
+msgstr "Nicht vorhanden"
+
+msgid "Sound"
+msgstr "Klang"

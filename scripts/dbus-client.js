@@ -22,13 +22,14 @@ conn.signal_subscribe(NAME, NAME, null, PATH, null, Gio.DBusSignalFlags.NONE, (c
 const call = (method, args, sig) => conn.call_sync(NAME, PATH, NAME, method, args, sig ? new GLib.VariantType(sig) : null, Gio.DBusCallFlags.NONE, 5000, null);
 const opts = {
     topics: new GLib.Variant('as', topicArg.split(',').filter(Boolean)),
-    expanded: new GLib.Variant('as', ['cpu', 'ram', 'gpu', 'net']),
+    expanded: new GLib.Variant('as', GLib.getenv('EXPANDED') === '0' ? [] : ['cpu', 'ram', 'gpu', 'net']),
     interval_ms: new GLib.Variant('u', 1000),
 };
 if (audio) {
     opts.audio_source = new GLib.Variant('s', audio === 'on' ? 'default' : audio);
-    opts.audio_bands = new GLib.Variant('u', 24);
-    opts.audio_stereo = new GLib.Variant('b', true);
+    opts.audio_bands = new GLib.Variant('u', Number(GLib.getenv('BANDS') ?? 24));
+    opts.audio_stereo = new GLib.Variant('b', GLib.getenv('STEREO') !== '0');
+    opts.audio_fps = new GLib.Variant('u', Number(GLib.getenv('FPS') ?? 60));
 }
 const id = call('Subscribe', new GLib.Variant('(a{sv})', [opts]), '(s)').deepUnpack()[0];
 print(`subscribed as ${id}`);

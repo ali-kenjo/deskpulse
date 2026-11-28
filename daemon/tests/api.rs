@@ -1,6 +1,6 @@
-//! D-Bus integration tests. They need a private session bus:
-//!     dbus-run-session -- cargo test --test api -- --test-threads=1
-//! (`make test` does this). Without a bus address the tests skip themselves.
+//! D-Bus integration tests. They must run on a private session bus, never on the real one:
+//!     dbus-run-session -- env DESKPULSE_PRIVATE_BUS=1 cargo test --test api -- --test-threads=1
+//! (`make test` does this). Without DESKPULSE_PRIVATE_BUS the tests skip themselves.
 
 use futures_lite::StreamExt;
 use std::collections::{HashMap, HashSet};
@@ -24,8 +24,8 @@ impl Drop for Daemon {
 }
 
 fn bus_available() -> bool {
-    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
-        eprintln!("skipping: no private session bus (run through dbus-run-session)");
+    if std::env::var_os("DESKPULSE_PRIVATE_BUS").is_none() || std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
+        eprintln!("skipping: needs a private session bus (dbus-run-session -- env DESKPULSE_PRIVATE_BUS=1 …)");
         return false;
     }
     true

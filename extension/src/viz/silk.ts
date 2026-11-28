@@ -59,25 +59,33 @@ export class Silk implements Design {
         const n = this.bandCount(w);
         this._n = n;
         const stereo = this.variant === 'stereo';
-        const horiz = new Cairo.LinearGradient(0, 0, w, 0);
-        for (let s = 0; s <= 6; s++) {
-            const c = env.colors.at(s / 6);
-            horiz.addColorStopRGBA(s / 6, c.r, c.g, c.b, 1);
-        }
+        const stops = Array.from({length: 7}, (_, s) => env.colors.at(s / 6));
+        // Horizontal bass → treble gradients; one per alpha level, built once per frame.
+        const horiz = (alpha: number): Cairo.LinearGradient => {
+            const g = new Cairo.LinearGradient(0, 0, w, 0);
+            stops.forEach((c, s) => g.addColorStopRGBA(s / 6, c.r, c.g, c.b, alpha));
+            return g;
+        };
+        const solid = horiz(1);
+        const lineFront = horiz(1);
+        const lineMid = horiz(0.45);
+        const glowA = env.frosted ? horiz(0.1) : null;
+        const glowB = env.frosted ? horiz(0.16) : null;
+        const idleLine = input.idleMix > 0.01 ? horiz(0.55 * input.idleMix) : null;
         const halves = stereo ? [{base: h / 2 - 1, span: h / 2 - 4, dir: -1, set: this._l}, {base: h / 2 + 1, span: h / 2 - 4, dir: 1, set: this._r}] : [{base: h - 1.5, span: h - 6, dir: -1, set: this._l}];
         for (const half of halves) {
             // Back to front so the fast layer sits on top.
             for (let k = 2; k >= 0; k--) {
                 const pts = this.points(half.set[k] as Float32Array, n, w, half.base, half.span, half.dir);
-                this.fillLayer(cr, pts, w, h, half.base, half.dir, horiz, (FILL_ALPHA[k] ?? 0.2) * (1 - 0.35 * input.idleMix));
+                this.fillLayer(cr, pts, h, half.base, half.dir, solid, (FILL_ALPHA[k] ?? 0.2) * (1 - 0.35 * input.idleMix));
                 if (k === 0) {
-                    if (env.frosted) {
-                        this.stroke(cr, pts, horiz, 7, 0.1);
-                        this.stroke(cr, pts, horiz, 4, 0.16);
+                    if (glowA && glowB) {
+                        this.stroke(cr, pts, glowA, 7);
+                        this.stroke(cr, pts, glowB, 4);
                     }
-                    this.stroke(cr, pts, horiz, 2, 1);
+                    this.stroke(cr, pts, lineFront, 2);
                 } else if (k === 1) {
-                    this.stroke(cr, pts, horiz, 1.25, 0.45);
+                    this.stroke(cr, pts, lineMid, 1.25);
                 }
             }
         }
@@ -88,22 +96,20 @@ export class Silk implements Design {
             cr.lineTo(w, h / 2);
             cr.stroke();
         }
-        if (input.idleMix > 0.01) {
+        if (idleLine) {
             // Idle pose: one flat, soft line.
-            cr.setSource(horiz);
+            cr.setSource(idleLine);
             cr.setLineWidth(1.6);
+            cr.newPath();
             for (const half of halves) {
                 cr.moveTo(0, half.base);
                 cr.lineTo(w, half.base);
             }
-            cr.save();
-            cr.strokePreserve();
-            cr.restore();
-            cr.newPath();
+            cr.stroke();
         }
     }
 
-    private fillLayer(cr: Ctx, pts: Array<[number, number]>, _w: number, h: number, base: number, dir: number, src: Cairo.LinearGradient, alpha: number): void {
+    private fillLayer(cr: Ctx, pts: Array<[number, number]>, h: number, base: number, dir: number, src: Cairo.LinearGradient, alpha: number): void {
         const first = pts[0] as [number, number];
         const last = pts[pts.length - 1] as [number, number];
         cr.save();
@@ -113,10 +119,8 @@ export class Silk implements Design {
         cr.lineTo(last[0], base);
         cr.closePath();
         cr.clip();
-        cr.pushGroup();
+        // The colour comes from the horizontal gradient, the fade towards the baseline from a vertical alpha mask.
         cr.setSource(src);
-        cr.paint();
-        cr.popGroupToSource();
         const fade = new Cairo.LinearGradient(0, base + dir * (h / 2), 0, base);
         fade.addColorStopRGBA(0, 0, 0, 0, alpha);
         fade.addColorStopRGBA(1, 0, 0, 0, 0);
@@ -124,19 +128,13 @@ export class Silk implements Design {
         cr.restore();
     }
 
-    private stroke(cr: Ctx, pts: Array<[number, number]>, src: Cairo.LinearGradient, width: number, alpha: number): void {
-        cr.save();
+    private stroke(cr: Ctx, pts: Array<[number, number]>, src: Cairo.LinearGradient, width: number): void {
         cr.newPath();
         smoothPath(cr, pts);
+        cr.setSource(src);
         cr.setLineWidth(width);
         cr.setLineJoin(Cairo.LineJoin.ROUND);
         cr.setLineCap(Cairo.LineCap.ROUND);
-        cr.pushGroup();
-        cr.setSource(src);
-        cr.strokePreserve();
-        cr.popGroupToSource();
-        cr.paintWithAlpha(alpha);
-        cr.newPath();
-        cr.restore();
+        cr.stroke();
     }
 }

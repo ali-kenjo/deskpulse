@@ -172,6 +172,9 @@ struct GpuState {
     idle_streak: u32,
     rc6_prev: Option<(u64, Instant)>,
     nvidia_static: Option<Value>,
+    limits: Option<Value>,
+    limits_at: Option<Instant>,
+    busy: bool,
 }
 
 pub struct Gpus {
@@ -304,20 +307,30 @@ impl Gpus {
             return v;
         }
         let attached = display_attached(&self.root, &g.card);
-        let keep_open = attached || prime == Some("nvidia");
+        // A GPU that drives a display (or is forced on by PRIME) can never sleep, so no back-off is needed.
+        let can_sleep = !(attached || prime == Some("nvidia"));
+        // NVML costs ~21 MB of resident memory and ~10 ms per init, so: while the GPU is busy (or the
+        // detail view is open) the handle stays open and readings come every tick; while it is idle
+        // the handle only lives during a poll and polls come every ~8 s.
+        let was_busy = self.state.get(&g.id()).is_some_and(|s| s.busy);
+        let keep_open = want_procs || was_busy;
         // 2. Idle back-off: our own NVML calls reset the runtime-PM autosuspend timer.
         let (idle, last, cached) = {
             let st = self.state.get(&g.id()).cloned_state();
             (st.0, st.1, st.2)
         };
-        if !keep_open && !want_procs && idle >= 2
-            && let (Some(t), Some(c)) = (last, cached)
-                && t.elapsed() < Duration::from_secs(12) {
-                    let mut c = c;
-                    c["cached"] = json!(true);
-                    return c;
-                }
-        let had_open = self.nvml.is_some();
+        // Idle compact readings are polled every ~8 s; a busy GPU and the detail view get every tick.
+        // (NVML calls cost milliseconds each on laptop GPUs, throttle reasons alone about 30 ms.)
+        let min_gap = if keep_open { Duration::ZERO } else { Duration::from_millis(7800) };
+        let backoff = can_sleep && !want_procs && idle >= 2;
+        if let (Some(t), Some(c)) = (last, cached) {
+            let limit = if backoff { Duration::from_secs(12) } else { min_gap };
+            if t.elapsed() < limit {
+                let mut c = c;
+                c["cached"] = json!(true);
+                return c;
+            }
+        }
         if self.ensure_nvml().is_none() {
             let mut v = self.base(g, &status);
             v["state"] = json!("unavailable");
@@ -327,6 +340,8 @@ impl Gpus {
         }
         let mut v = self.base(g, &status);
         let procs_raw: Vec<(u32, Option<u64>)>;
+        let refresh_limits = self.state.get(&g.id()).and_then(|s| s.limits_at).is_none_or(|t| t.elapsed() > Duration::from_secs(60));
+        let mut new_limits: Option<Value> = None;
         {
             let nvml = self.nvml.as_ref().unwrap();
             let bus = format!("0000{}", &g.addr[4..]);
@@ -339,42 +354,37 @@ impl Gpus {
             v["state"] = json!("active");
             let name = dev.name().ok();
             let util = dev.utilization_rates().ok();
-            let enc = dev.encoder_utilization().ok().map(|u| u.utilization);
-            let dec = dev.decoder_utilization().ok().map(|u| u.utilization);
             let temp = dev.temperature(TemperatureSensor::Gpu).ok();
-            let slow = dev.temperature_threshold(TemperatureThreshold::Slowdown).ok();
-            let shut = dev.temperature_threshold(TemperatureThreshold::Shutdown).ok();
             let mem = dev.memory_info().ok();
             let gfx = dev.clock_info(Clock::Graphics).ok();
-            let gfx_max = dev.max_clock_info(Clock::Graphics).ok();
-            let memc = dev.clock_info(Clock::Memory).ok();
-            let memc_max = dev.max_clock_info(Clock::Memory).ok();
             let pstate = dev.performance_state().ok().map(|p| p.as_c());
-            let throttle = dev.current_throttle_reasons().ok().map(|t| t.bits()).unwrap_or(0);
-            let power = dev.power_usage().ok().map(|mw| mw as f64 / 1000.0);
-            let plimit = dev.enforced_power_limit().ok().map(|mw| mw as f64 / 1000.0);
-            let fan = dev.fan_speed(0).ok();
-            let pcie_gen = dev.current_pcie_link_gen().ok();
-            let pcie_w = dev.current_pcie_link_width().ok();
             v["util"] = json!(util.as_ref().map(|u| u.gpu));
-            v["mem_util"] = json!(util.as_ref().map(|u| u.memory));
-            v["enc_util"] = json!(enc);
-            v["dec_util"] = json!(dec);
             v["temp"] = json!(temp);
-            v["temp_slowdown"] = json!(slow);
-            v["temp_shutdown"] = json!(shut);
             v["vram_used"] = json!(mem.as_ref().map(|m| m.used));
             v["vram_total"] = json!(mem.as_ref().map(|m| m.total));
             v["clock_mhz"] = json!(gfx);
-            v["clock_max_mhz"] = json!(gfx_max);
-            v["mem_clock_mhz"] = json!(memc);
-            v["mem_clock_max_mhz"] = json!(memc_max);
             v["pstate"] = json!(pstate.map(|p| format!("P{p}")));
-            v["throttle"] = json!(throttle_names(throttle));
-            v["power_w"] = opt_f(power);
-            v["power_limit_w"] = opt_f(plimit);
-            v["fan_pct"] = json!(fan);
-            v["pcie"] = json!({ "gen": pcie_gen, "width": pcie_w });
+            // Limits that practically never change: refreshed once a minute.
+            if refresh_limits {
+                new_limits = Some(json!({
+                    "temp_slowdown": dev.temperature_threshold(TemperatureThreshold::Slowdown).ok(),
+                    "temp_shutdown": dev.temperature_threshold(TemperatureThreshold::Shutdown).ok(),
+                    "clock_max_mhz": dev.max_clock_info(Clock::Graphics).ok(),
+                    "mem_clock_max_mhz": dev.max_clock_info(Clock::Memory).ok(),
+                    "power_limit_w": dev.enforced_power_limit().ok().map(|mw| mw as f64 / 1000.0),
+                }));
+            }
+            if want_procs {
+                // Detail view only: these calls are the expensive ones.
+                v["mem_util"] = json!(util.as_ref().map(|u| u.memory));
+                v["enc_util"] = json!(dev.encoder_utilization().ok().map(|u| u.utilization));
+                v["dec_util"] = json!(dev.decoder_utilization().ok().map(|u| u.utilization));
+                v["mem_clock_mhz"] = json!(dev.clock_info(Clock::Memory).ok());
+                v["throttle"] = json!(throttle_names(dev.current_throttle_reasons().ok().map(|t| t.bits()).unwrap_or(0)));
+                v["power_w"] = opt_f(dev.power_usage().ok().map(|mw| mw as f64 / 1000.0));
+                v["fan_pct"] = json!(dev.fan_speed(0).ok());
+                v["pcie"] = json!({ "gen": dev.current_pcie_link_gen().ok(), "width": dev.current_pcie_link_width().ok() });
+            }
             if let Some(n) = name {
                 if let Some(st) = self.state.get_mut(&g.id()) {
                     st.name = Some(n.clone());
@@ -390,7 +400,6 @@ impl Gpus {
                     "vbios": dev.vbios_version().ok(),
                     "pcie_max_gen": dev.max_pcie_link_gen().ok(),
                     "pcie_max_width": dev.max_pcie_link_width().ok(),
-                    "uuid_hidden": true,
                 });
                 if let Some(st) = self.state.get_mut(&g.id()) {
                     st.nvidia_static = Some(s);
@@ -414,6 +423,22 @@ impl Gpus {
                 procs_raw = Vec::new();
             }
         }
+        if let Some(l) = new_limits {
+            if let Some(st) = self.state.get_mut(&g.id()) {
+                st.limits = Some(l);
+                st.limits_at = Some(Instant::now());
+            }
+        }
+        if let Some(limits) = self.state.get(&g.id()).and_then(|s| s.limits.clone()) {
+            if let (Some(dst), Some(src)) = (v.as_object_mut(), limits.as_object()) {
+                for (k, val) in src {
+                    // Detail-only keys are left out of the compact reading.
+                    if want_procs || !matches!(k.as_str(), "mem_clock_max_mhz" | "power_limit_w") {
+                        dst.insert(k.clone(), val.clone());
+                    }
+                }
+            }
+        }
         if want_procs {
             let procs: Vec<Value> = procs_raw
                 .iter()
@@ -427,14 +452,14 @@ impl Gpus {
         // Idle accounting and handle policy.
         let busy = v["util"].as_u64().unwrap_or(0) > 0
             || v["pstate"].as_str().is_some_and(|p| p != "P8" && p != "P12");
+        let loaded = v["util"].as_u64().unwrap_or(0) >= 10 || v["pstate"].as_str().is_some_and(|p| !matches!(p, "P8" | "P12" | "P15"));
         let st = self.state.get_mut(&g.id()).unwrap();
         st.last_nvml = Some(Instant::now());
         st.idle_streak = if busy { 0 } else { st.idle_streak + 1 };
+        st.busy = loaded;
         st.cached = Some(v.clone());
-        if !keep_open && !had_open {
-            self.nvml = None; // release after the poll so we never pin the GPU awake
-        } else if !keep_open {
-            self.nvml = None;
+        if !(want_procs || loaded) {
+            self.nvml = None; // release after the poll: frees ~21 MB and never pins the GPU awake
         }
         v
     }
