@@ -5,6 +5,8 @@ network, sitting on the wallpaper, behind all windows, on every workspace, the w
 
 ![The desktop with all six widgets](docs/screenshots/desktop.png)
 
+*Screenshots are recorded with the daemon's synthetic `--mock` data on one of Ubuntu 26.04's default wallpapers ("Big Dipper" by mizuno-as).*
+
 ## Features
 
 * **CPU**: usage ring, package temperature, clock, history graph; expanded: every thread with clock and temperature, load,
