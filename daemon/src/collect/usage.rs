@@ -8,10 +8,13 @@ use std::path::Path;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Ymd(pub i32, pub u32, pub u32);
 
-impl Ymd {
-    pub fn to_string(&self) -> String {
-        format!("{:04}-{:02}-{:02}", self.0, self.1, self.2)
+impl std::fmt::Display for Ymd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.0, self.1, self.2)
     }
+}
+
+impl Ymd {
     pub fn parse(s: &str) -> Option<Ymd> {
         let mut it = s.split('-');
         Some(Ymd(it.next()?.parse().ok()?, it.next()?.parse().ok()?, it.next()?.parse().ok()?))
@@ -152,20 +155,19 @@ impl UsageStore {
     fn pending_for(&self, day: &str, iface: Option<&str>) -> (u64, u64) {
         self.pending
             .iter()
-            .filter(|((d, i), _)| d == day && iface.map_or(true, |x| x == i))
+            .filter(|((d, i), _)| d == day && iface.is_none_or(|x| x == i))
             .fold((0, 0), |a, (_, v)| (a.0 + v.0, a.1 + v.1))
     }
 
     /// Totals for a day range (inclusive), per interface, merged with unflushed deltas.
     fn range_totals(&self, from: Ymd, to: Ymd) -> HashMap<String, (u64, u64)> {
         let mut m: HashMap<String, (u64, u64)> = HashMap::new();
-        if let Ok(mut st) = self.conn.prepare("SELECT iface, SUM(rx), SUM(tx) FROM usage WHERE day >= ?1 AND day <= ?2 GROUP BY iface") {
-            if let Ok(rows) = st.query_map(params![from.to_string(), to.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))) {
+        if let Ok(mut st) = self.conn.prepare("SELECT iface, SUM(rx), SUM(tx) FROM usage WHERE day >= ?1 AND day <= ?2 GROUP BY iface")
+            && let Ok(rows) = st.query_map(params![from.to_string(), to.to_string()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))) {
                 for (i, rx, tx) in rows.flatten() {
                     m.insert(i, (rx as u64, tx as u64));
                 }
             }
-        }
         for ((d, i), v) in &self.pending {
             if *d >= from.to_string() && *d <= to.to_string() {
                 let e = m.entry(i.clone()).or_insert((0, 0));

@@ -60,6 +60,12 @@ fn default_rules() -> HashMap<String, Rule> {
     ])
 }
 
+impl Default for Engine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Engine {
     pub fn new() -> Self {
         Engine { rules: default_rules(), state: HashMap::new() }
@@ -130,7 +136,7 @@ impl Engine {
             let threshold = if rule.threshold > 0.0 { rule.threshold } else if derived.is_finite() { derived } else { 90.0 };
             if v >= threshold {
                 let since = *st.above_since.get_or_insert(now);
-                let cooled = st.last_fired.map_or(true, |t| now - t >= rule.cooldown_s);
+                let cooled = st.last_fired.is_none_or(|t| now - t >= rule.cooldown_s);
                 if !st.active && now - since >= rule.duration_s && cooled {
                     st.active = true;
                     st.last_fired = Some(now);

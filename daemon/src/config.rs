@@ -59,19 +59,17 @@ impl Config {
         if let Some(s) = v["net_iface"].as_str() {
             self.net_iface = s.to_string();
         }
-        if let Some(s) = v["ping_host"].as_str() {
-            if !s.trim().is_empty() {
+        if let Some(s) = v["ping_host"].as_str()
+            && !s.trim().is_empty() {
                 self.ping_host = s.trim().to_string();
             }
-        }
         if let Some(b) = v["public_ip"].as_bool() {
             self.public_ip = b;
         }
-        if let Some(s) = v["public_ip_url"].as_str() {
-            if s.starts_with("https://") {
+        if let Some(s) = v["public_ip_url"].as_str()
+            && s.starts_with("https://") {
                 self.public_ip_url = s.to_string();
             }
-        }
         if let Some(b) = v["usage_enabled"].as_bool() {
             self.usage_enabled = b;
         }

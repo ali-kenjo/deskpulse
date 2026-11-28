@@ -12,10 +12,10 @@ pub struct PowerState {
 
 async fn get<T>(conn: &Connection, dest: &str, path: &str, iface: &str, name: &str) -> Option<T>
 where
-    T: TryFrom<zbus::zvariant::OwnedValue>,
+    T: TryFrom<zbus::OwnedVariant>,
 {
     let p = zbus::Proxy::new(conn, dest.to_owned(), path.to_owned(), iface.to_owned()).await.ok()?;
-    let v: zbus::zvariant::OwnedValue = p.get_property(name).await.ok()?;
+    let v: zbus::OwnedVariant = p.get_property(name).await.ok()?;
     T::try_from(v).ok()
 }
 

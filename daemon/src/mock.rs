@@ -13,6 +13,12 @@ fn wave(t: f64, period: f64, phase: f64) -> f64 {
     0.5 + 0.5 * ((t / period * std::f64::consts::TAU) + phase).sin()
 }
 
+impl Default for Mock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Mock {
     pub fn new() -> Self {
         Mock { t0: Instant::now() }

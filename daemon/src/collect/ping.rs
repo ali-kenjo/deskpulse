@@ -77,11 +77,10 @@ pub fn probe(host: &str, timeout: Duration) -> Option<(f64, &'static str)> {
         std::net::IpAddr::V4(v) => Some(v),
         _ => None,
     });
-    if let Some(ip) = v4 {
-        if let Some(ms) = icmp_rtt_ms(ip, timeout) {
+    if let Some(ip) = v4
+        && let Some(ms) = icmp_rtt_ms(ip, timeout) {
             return Some((ms, "icmp"));
         }
-    }
     for port in [443u16, 80, 53] {
         for a in addrs.iter().filter(|a| a.is_ipv4()) {
             let sa = SocketAddr::new(a.ip(), port);

@@ -1,0 +1,62 @@
+#!/bin/sh
+# Root-owned helper for Deskpulse's two optional, reversible features. Run through pkexec only.
+#   deskpulse-helper enable-power  <user>   udev rule + "deskpulse" group for RAPL energy counters
+#   deskpulse-helper disable-power <user>   undo all of it
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+RULE=/etc/udev/rules.d/90-deskpulse-rapl.rules
+GROUP=deskpulse
+
+die() { echo "deskpulse-helper: $*" >&2; exit 1; }
+
+valid_user() {
+    # Only real login users (uid >= 1000), never root or system accounts.
+    [ -n "${1:-}" ] || return 1
+    uid=$(id -u "$1" 2>/dev/null) || return 1
+    [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ]
+}
+
+apply_perms() {
+    for f in /sys/class/powercap/*/energy_uj; do
+        [ -e "$f" ] || continue
+        chgrp "$GROUP" "$f" 2>/dev/null || true
+        chmod 0440 "$f" 2>/dev/null || true
+    done
+}
+
+restore_perms() {
+    for f in /sys/class/powercap/*/energy_uj; do
+        [ -e "$f" ] || continue
+        chgrp root "$f" 2>/dev/null || true
+        chmod 0400 "$f" 2>/dev/null || true
+    done
+}
+
+case "${1:-}" in
+enable-power)
+    valid_user "${2:-}" || die "invalid user"
+    getent group "$GROUP" >/dev/null || groupadd --system "$GROUP"
+    usermod -aG "$GROUP" "$2"
+    cat > "$RULE" <<'RULES'
+# Installed by Deskpulse: lets members of the "deskpulse" group read the CPU energy counters.
+# Remove with Settings → Diagnostics → "Disable CPU power readings".
+SUBSYSTEM=="powercap", ACTION=="add|change", RUN+="/bin/sh -c 'chgrp deskpulse /sys%p/energy_uj; chmod 0440 /sys%p/energy_uj'"
+RULES
+    chmod 0644 "$RULE"
+    udevadm control --reload 2>/dev/null || true
+    udevadm trigger --subsystem-match=powercap --action=change 2>/dev/null || true
+    apply_perms
+    ;;
+disable-power)
+    valid_user "${2:-}" || die "invalid user"
+    rm -f "$RULE"
+    if getent group "$GROUP" >/dev/null; then
+        gpasswd -d "$2" "$GROUP" >/dev/null 2>&1 || true
+    fi
+    udevadm control --reload 2>/dev/null || true
+    restore_perms
+    ;;
+*)
+    die "usage: deskpulse-helper enable-power|disable-power <user>"
+    ;;
+esac

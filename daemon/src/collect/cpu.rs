@@ -172,11 +172,10 @@ pub fn find_cpu_hwmon(root: &Root) -> Option<(String, String)> {
     let names = ["coretemp", "k10temp", "zenpower"];
     for h in root.list("/sys/class/hwmon") {
         let dir = format!("/sys/class/hwmon/{h}");
-        if let Some(n) = root.read_trim(&format!("{dir}/name")) {
-            if names.contains(&n.as_str()) {
+        if let Some(n) = root.read_trim(&format!("{dir}/name"))
+            && names.contains(&n.as_str()) {
                 return Some((dir, n));
             }
-        }
     }
     None
 }
@@ -214,12 +213,11 @@ pub fn thermal_zone_fallback(root: &Root) -> Option<f64> {
             continue;
         }
         let ty = root.read_trim(&format!("/sys/class/thermal/{z}/type")).unwrap_or_default();
-        if ty == "x86_pkg_temp" || ty == "cpu_thermal" {
-            if let Some(v) = root.read_num::<f64>(&format!("/sys/class/thermal/{z}/temp")) {
+        if (ty == "x86_pkg_temp" || ty == "cpu_thermal")
+            && let Some(v) = root.read_num::<f64>(&format!("/sys/class/thermal/{z}/temp")) {
                 best = Some(v / 1000.0);
                 break;
             }
-        }
     }
     best
 }
@@ -239,7 +237,7 @@ pub struct Cpu {
 
 impl Cpu {
     pub fn new(root: &Root) -> Self {
-        let n = root.list("/sys/devices/system/cpu").iter().filter(|e| e.strip_prefix("cpu").map_or(false, |r| r.parse::<u32>().is_ok())).count();
+        let n = root.list("/sys/devices/system/cpu").iter().filter(|e| e.strip_prefix("cpu").is_some_and(|r| r.parse::<u32>().is_ok())).count();
         let thread_core: Vec<u32> = (0..n)
             .map(|i| root.read_num::<u32>(&format!("/sys/devices/system/cpu/cpu{i}/topology/core_id")).unwrap_or(i as u32))
             .collect();
@@ -287,7 +285,7 @@ impl Cpu {
     pub fn power_readable(&self) -> bool {
         self.rapl_path
             .as_ref()
-            .map_or(false, |p| std::fs::read_to_string(self.root.p(&format!("{p}/energy_uj"))).is_ok())
+            .is_some_and(|p| std::fs::read_to_string(self.root.p(&format!("{p}/energy_uj"))).is_ok())
     }
 
     pub fn sample(&mut self, expanded: bool, on_battery: bool, profile: Option<&str>) -> Value {
@@ -348,13 +346,12 @@ impl Cpu {
         let throttle_now = self.throttle_count();
         let mut throttle_active = false;
         if let Some(n) = throttle_now {
-            if let Some(p) = self.throttle_prev {
-                if n > p {
+            if let Some(p) = self.throttle_prev
+                && n > p {
                     self.throttle_last_rise = Some(Instant::now());
                 }
-            }
             self.throttle_prev = Some(n);
-            throttle_active = self.throttle_last_rise.map_or(false, |t| t.elapsed().as_secs() < 15);
+            throttle_active = self.throttle_last_rise.is_some_and(|t| t.elapsed().as_secs() < 15);
         }
 
         let power_w = self.sample_power();

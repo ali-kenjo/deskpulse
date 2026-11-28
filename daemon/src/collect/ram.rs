@@ -20,11 +20,10 @@ pub fn parse_psi(text: &str) -> Value {
         let Some(kind) = it.next() else { continue };
         let mut obj = serde_json::Map::new();
         for kv in it {
-            if let Some((k, v)) = kv.split_once('=') {
-                if let Ok(n) = v.parse::<f64>() {
+            if let Some((k, v)) = kv.split_once('=')
+                && let Ok(n) = v.parse::<f64>() {
                     obj.insert(k.to_string(), json!(n));
                 }
-            }
         }
         out.insert(kind.to_string(), Value::Object(obj));
     }

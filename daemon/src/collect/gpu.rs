@@ -126,7 +126,7 @@ pub fn friendly_gpu_name(vendor: Vendor, raw_vendor: &str, raw: &str) -> String 
     let inner = raw.rfind('[').and_then(|s| raw[s + 1..].find(']').map(|e| raw[s + 1..s + 1 + e].to_string()));
     let name = inner.unwrap_or_else(|| raw.to_string());
     if name.starts_with(short_vendor) || vendor == Vendor::Nvidia && name.starts_with("GeForce") {
-        if vendor == Vendor::Nvidia { name } else { name }
+        name
     } else if vendor == Vendor::Intel {
         format!("Intel {name}")
     } else if vendor == Vendor::Amd {
@@ -138,11 +138,10 @@ pub fn friendly_gpu_name(vendor: Vendor, raw_vendor: &str, raw: &str) -> String 
 
 fn pci_name(root: &Root, g: &PciGpu) -> String {
     for p in ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids"] {
-        if let Ok(text) = std::fs::read_to_string(p) {
-            if let Some((v, d)) = pci_ids_lookup(&text, g.vendor_id, g.device_id) {
+        if let Ok(text) = std::fs::read_to_string(p)
+            && let Some((v, d)) = pci_ids_lookup(&text, g.vendor_id, g.device_id) {
                 return friendly_gpu_name(g.vendor, &v, &d);
             }
-        }
     }
     let _ = root;
     format!("{} GPU {:04x}:{:04x}", g.vendor.as_str(), g.vendor_id, g.device_id)
@@ -290,6 +289,13 @@ impl Gpus {
             self.nvml = None;
             return self.sleeping(g, &status);
         }
+        if self.root.is_fixture() {
+            // Tests run against fixture trees: never load the real NVML for a pretend GPU.
+            let mut v = self.base(g, &status);
+            v["state"] = json!("unavailable");
+            v["reason"] = json!("NVML is not used with a fixture tree");
+            return v;
+        }
         if g.driver != "nvidia" {
             let mut v = self.base(g, &status);
             v["state"] = json!("unavailable");
@@ -304,15 +310,13 @@ impl Gpus {
             let st = self.state.get(&g.id()).cloned_state();
             (st.0, st.1, st.2)
         };
-        if !keep_open && !want_procs && idle >= 2 {
-            if let (Some(t), Some(c)) = (last, cached) {
-                if t.elapsed() < Duration::from_secs(12) {
+        if !keep_open && !want_procs && idle >= 2
+            && let (Some(t), Some(c)) = (last, cached)
+                && t.elapsed() < Duration::from_secs(12) {
                     let mut c = c;
                     c["cached"] = json!(true);
                     return c;
                 }
-            }
-        }
         let had_open = self.nvml.is_some();
         if self.ensure_nvml().is_none() {
             let mut v = self.base(g, &status);
@@ -378,7 +382,7 @@ impl Gpus {
                 v["name"] = json!(n);
             }
             // Static details (only readable while awake), cached once.
-            let need_static = self.state.get(&g.id()).map_or(false, |s| s.nvidia_static.is_none());
+            let need_static = self.state.get(&g.id()).is_some_and(|s| s.nvidia_static.is_none());
             if need_static {
                 let s = json!({
                     "driver_version": nvml.sys_driver_version().ok(),
@@ -422,7 +426,7 @@ impl Gpus {
         }
         // Idle accounting and handle policy.
         let busy = v["util"].as_u64().unwrap_or(0) > 0
-            || v["pstate"].as_str().map_or(false, |p| p != "P8" && p != "P12");
+            || v["pstate"].as_str().is_some_and(|p| p != "P8" && p != "P12");
         let st = self.state.get_mut(&g.id()).unwrap();
         st.last_nvml = Some(Instant::now());
         st.idle_streak = if busy { 0 } else { st.idle_streak + 1 };
@@ -554,7 +558,7 @@ impl Gpus {
                 }
                 let kv = kv_lines(&text, ':');
                 let get = |k: &str| kv.iter().find(|(a, _)| a == k).map(|(_, b)| b.clone());
-                if get("drm-pdev").map_or(true, |p| p != g.addr) {
+                if get("drm-pdev").is_none_or(|p| p != g.addr) {
                     continue;
                 }
                 let Some(client) = get("drm-client-id") else { continue };

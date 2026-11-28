@@ -23,8 +23,10 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 use zbus::Connection;
+
+type SpectrumOut = (String, Vec<u8>, Vec<u8>, HashMap<String, OwnedVariant>);
 
 pub const TOPICS: [&str; 5] = ["cpu", "ram", "gpu", "net", "media"];
 
@@ -91,14 +93,14 @@ pub struct EngineArgs {
     pub cmd_rx: UnboundedReceiver<Cmd>,
 }
 
-pub fn ov_str(s: &str) -> OwnedValue {
-    OwnedValue::try_from(zbus::zvariant::Value::from(s.to_string())).expect("string value")
+pub fn ov_str(s: &str) -> OwnedVariant {
+    OwnedVariant::try_from(zbus::Variant::from(s.to_string())).expect("string value")
 }
-pub fn ov_f64(v: f64) -> OwnedValue {
-    OwnedValue::try_from(zbus::zvariant::Value::from(v)).expect("f64 value")
+pub fn ov_f64(v: f64) -> OwnedVariant {
+    OwnedVariant::try_from(zbus::Variant::from(v)).expect("f64 value")
 }
-pub fn ov_i64(v: i64) -> OwnedValue {
-    OwnedValue::try_from(zbus::zvariant::Value::from(v)).expect("i64 value")
+pub fn ov_i64(v: i64) -> OwnedVariant {
+    OwnedVariant::try_from(zbus::Variant::from(v)).expect("i64 value")
 }
 
 struct Engine {
@@ -130,8 +132,6 @@ struct Engine {
     last_flush: Instant,
     last_static_gpu: String,
     last_snapshot_procs: Value,
-    cpu_temp_limit: Option<f64>,
-    gpu_temp_limit: Option<f64>,
 }
 
 pub async fn run(args: EngineArgs) {
@@ -167,8 +167,6 @@ pub async fn run(args: EngineArgs) {
         last_flush: Instant::now(),
         last_static_gpu: String::new(),
         last_snapshot_procs: Value::Null,
-        cpu_temp_limit: None,
-        gpu_temp_limit: None,
         a: args,
     };
     e.init_static().await;
@@ -188,7 +186,6 @@ impl Engine {
             let hw = self.load_memory_hardware();
             st.insert("ram_hardware".into(), hw.to_string());
         }
-        self.cpu_temp_limit = serde_json::from_str::<Value>(&st["cpu"]).ok().and(None);
         st.insert("system".into(), json!({ "kernel": self.a.root.read_trim("/proc/sys/kernel/osrelease"), "api_version": consts::API_VERSION }).to_string());
         *self.a.shared.static_info.lock().unwrap() = st;
         self.refresh_caps();
@@ -450,7 +447,7 @@ impl Engine {
     }
 
     async fn mock_audio(&mut self) {
-        let want_stereo = self.subs.values().any(|s| s.opts.audio.as_ref().map_or(false, |a| a.stereo));
+        let want_stereo = self.subs.values().any(|s| s.opts.audio.as_ref().is_some_and(|a| a.stereo));
         let frame = self.mock.as_ref().map(|m| m.frame(want_stereo));
         if let Some(f) = frame {
             self.dispatch_frame("*", &f, false).await;
@@ -460,7 +457,7 @@ impl Engine {
     async fn dispatch_frame(&mut self, key: &str, frame: &Frame, idle: bool) {
         let Some(em) = self.emitter() else { return };
         let now = Instant::now();
-        let mut out: Vec<(String, Vec<u8>, Vec<u8>, HashMap<String, OwnedValue>)> = Vec::new();
+        let mut out: Vec<SpectrumOut> = Vec::new();
         for s in self.subs.values_mut() {
             let Some(a) = &s.opts.audio else { continue };
             let skey = if a.source.is_empty() { "default" } else { a.source.as_str() };
@@ -475,11 +472,10 @@ impl Engine {
             } else {
                 s.idle_sent = false;
                 let gap = Duration::from_secs_f64(1.0 / a.fps.clamp(10, 60) as f64);
-                if let Some(l) = s.last_audio {
-                    if now.duration_since(l) < gap.mul_f64(0.85) {
+                if let Some(l) = s.last_audio
+                    && now.duration_since(l) < gap.mul_f64(0.85) {
                         continue;
                     }
-                }
                 s.last_audio = Some(now);
             }
             let gain = if a.gain > 0.0 { a.gain } else { frame.auto_gain };
@@ -492,7 +488,7 @@ impl Engine {
             };
             let lv = &frame.levels;
             let g = |v: f32| ov_f64(((v * gain).clamp(0.0, 1.0)) as f64);
-            let mut levels: HashMap<String, OwnedValue> = HashMap::new();
+            let mut levels: HashMap<String, OwnedVariant> = HashMap::new();
             levels.insert("bass".into(), g(lv.bass));
             levels.insert("lowMid".into(), g(lv.low_mid));
             levels.insert("highMid".into(), g(lv.high_mid));
@@ -514,11 +510,11 @@ impl Engine {
     async fn tick(&mut self) {
         tracing::debug!("tick");
         let now = Instant::now();
-        let mut snap: HashMap<String, OwnedValue> = HashMap::new();
+        let mut snap: HashMap<String, OwnedVariant> = HashMap::new();
         let mut inputs = alerts::Inputs::default();
         let mut vals: HashMap<&str, Value> = HashMap::new();
 
-        if self.last_power.map_or(true, |l| l.elapsed() > Duration::from_secs(5)) {
+        if self.last_power.is_none_or(|l| l.elapsed() > Duration::from_secs(5)) {
             self.refresh_power().await;
         }
         let due = |this: &Engine, t: &'static str| -> bool {
@@ -561,12 +557,11 @@ impl Engine {
             let mut tmax: Option<f64> = None;
             let mut tlim: Option<f64> = None;
             for g in v["gpus"].as_array().into_iter().flatten() {
-                if let Some(t) = g["temp"].as_f64() {
-                    if tmax.map_or(true, |m| t > m) {
+                if let Some(t) = g["temp"].as_f64()
+                    && tmax.is_none_or(|m| t > m) {
                         tmax = Some(t);
                         tlim = g["temp_slowdown"].as_f64().or(g["temp_shutdown"].as_f64());
                     }
-                }
             }
             inputs.gpu_temp = tmax;
             inputs.gpu_temp_default = tlim;
@@ -596,7 +591,7 @@ impl Engine {
         }
 
         // Process lists only while an expanded view needs them (every ≥ 2 s).
-        if self.any_expanded(&["cpu", "ram"]) && self.last_procs.map_or(true, |l| l.elapsed() >= Duration::from_millis(2000)) {
+        if self.any_expanded(&["cpu", "ram"]) && self.last_procs.is_none_or(|l| l.elapsed() >= Duration::from_millis(2000)) {
             let p = match &self.mock {
                 Some(m) => m.procs(),
                 None => self.procs.sample(5),
@@ -622,7 +617,7 @@ impl Engine {
             let alerts_now = self.alerts.feed(&inputs, monotonic_secs());
             if let Some(em) = self.emitter() {
                 for a in alerts_now {
-                    let mut m: HashMap<String, OwnedValue> = HashMap::new();
+                    let mut m: HashMap<String, OwnedVariant> = HashMap::new();
                     m.insert("rule".into(), ov_str(&a.rule));
                     m.insert("title".into(), ov_str(&a.title));
                     m.insert("body".into(), ov_str(&a.body));
@@ -660,12 +655,11 @@ impl Engine {
     async fn refresh_net_extras(&mut self, v: &mut Value, cfg: &Config) {
         let primary = v["primary"].as_str().map(String::from);
         let expanded = self.any_expanded(&["net"]);
-        if let (Some(p), Some(sys)) = (&primary, &self.a.system) {
-            if self.last_net_details.map_or(true, |l| l.elapsed() > Duration::from_secs(4)) {
+        if let (Some(p), Some(sys)) = (&primary, &self.a.system)
+            && self.last_net_details.is_none_or(|l| l.elapsed() > Duration::from_secs(4)) {
                 self.net_details = nm::details(sys, p).await;
                 self.last_net_details = Some(Instant::now());
             }
-        }
         let mut details = self.net_details.clone();
         if details.is_null() || details["available"] == false {
             // Without NetworkManager fall back to sysfs/getifaddrs for the basics.
@@ -675,15 +669,14 @@ impl Engine {
             }
         }
         // Privacy-sensitive fields are always sent; the extension hides them in privacy mode.
-        if let (Some(p), Some(o)) = (&primary, details.as_object_mut()) {
-            if o.get("mac").map_or(true, |m| m.is_null()) {
+        if let (Some(p), Some(o)) = (&primary, details.as_object_mut())
+            && o.get("mac").is_none_or(|m| m.is_null()) {
                 o.insert("mac".into(), json!(self.net.mac(p)));
             }
-        }
         v["details"] = details;
 
         // Latency probes run on a blocking thread; the result arrives as a command.
-        if expanded && self.last_latency.map_or(true, |l| l.elapsed() > Duration::from_secs(5)) {
+        if expanded && self.last_latency.is_none_or(|l| l.elapsed() > Duration::from_secs(5)) {
             self.last_latency = Some(Instant::now());
             let gw = v["gateway"].as_str().map(String::from);
             let host = cfg.ping_host.clone();
@@ -722,7 +715,7 @@ impl Engine {
             return;
         }
         let iv = Duration::from_millis(if self.on_battery() { 2000 } else { 1000 });
-        if self.last_media.map_or(false, |l| l.elapsed() < iv.mul_f64(0.9)) {
+        if self.last_media.is_some_and(|l| l.elapsed() < iv.mul_f64(0.9)) {
             return;
         }
         self.last_media = Some(Instant::now());
@@ -732,13 +725,12 @@ impl Engine {
             None => self.media.poll(&self.a.conn, fetch).await,
         };
         *self.a.shared.media.lock().unwrap() = state.clone();
-        if changed {
-            if let Some(em) = self.emitter() {
-                let mut m: HashMap<String, OwnedValue> = HashMap::new();
+        if changed
+            && let Some(em) = self.emitter() {
+                let mut m: HashMap<String, OwnedVariant> = HashMap::new();
                 m.insert("state".into(), ov_str(&state.to_string()));
                 let _ = Iface::media_changed(&em, m).await;
             }
-        }
     }
 
     fn last_media_changed_mock(&self) -> bool {
@@ -758,11 +750,10 @@ impl Engine {
             if let Some(x) = r["used_pct"].as_f64() {
                 h.push("ram.used_pct", ts, x);
             }
-            if r["swap_total"].as_u64().unwrap_or(0) > 0 {
-                if let Some(x) = r["swap_pct"].as_f64() {
+            if r["swap_total"].as_u64().unwrap_or(0) > 0
+                && let Some(x) = r["swap_pct"].as_f64() {
                     h.push("ram.swap_pct", ts, x);
                 }
-            }
         }
         if let Some(g) = vals.get("gpu") {
             for gpu in g["gpus"].as_array().into_iter().flatten() {
@@ -776,11 +767,10 @@ impl Engine {
                 if let Some(x) = gpu["temp"].as_f64() {
                     h.push(&format!("gpu.{id}.temp"), ts, x);
                 }
-                if let (Some(u), Some(t)) = (gpu["vram_used"].as_f64(), gpu["vram_total"].as_f64()) {
-                    if t > 0.0 {
+                if let (Some(u), Some(t)) = (gpu["vram_used"].as_f64(), gpu["vram_total"].as_f64())
+                    && t > 0.0 {
                         h.push(&format!("gpu.{id}.vram"), ts, 100.0 * u / t);
                     }
-                }
             }
         }
         if let Some(n) = vals.get("net") {

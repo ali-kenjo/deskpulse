@@ -12,7 +12,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 use zbus::{fdo, interface};
 
 pub struct Iface {
@@ -21,24 +21,24 @@ pub struct Iface {
     pub conn: zbus::Connection,
 }
 
-fn get_strings(o: &HashMap<String, OwnedValue>, k: &str) -> HashSet<String> {
+fn get_strings(o: &HashMap<String, OwnedVariant>, k: &str) -> HashSet<String> {
     o.get(k).and_then(|v| Vec::<String>::try_from(v.clone()).ok()).map(|v| v.into_iter().collect()).unwrap_or_default()
 }
-fn get_u32(o: &HashMap<String, OwnedValue>, k: &str) -> Option<u32> {
+fn get_u32(o: &HashMap<String, OwnedVariant>, k: &str) -> Option<u32> {
     o.get(k).and_then(|v| u32::try_from(v.clone()).ok())
 }
-fn get_f64(o: &HashMap<String, OwnedValue>, k: &str) -> Option<f64> {
+fn get_f64(o: &HashMap<String, OwnedVariant>, k: &str) -> Option<f64> {
     o.get(k).and_then(|v| f64::try_from(v.clone()).ok())
 }
-fn get_bool(o: &HashMap<String, OwnedValue>, k: &str) -> Option<bool> {
+fn get_bool(o: &HashMap<String, OwnedVariant>, k: &str) -> Option<bool> {
     o.get(k).and_then(|v| bool::try_from(v.clone()).ok())
 }
-fn get_str(o: &HashMap<String, OwnedValue>, k: &str) -> Option<String> {
+fn get_str(o: &HashMap<String, OwnedVariant>, k: &str) -> Option<String> {
     o.get(k).and_then(|v| String::try_from(v.clone()).ok())
 }
 
 /// Parse Subscribe/UpdateSubscription options.
-pub fn parse_opts(o: &HashMap<String, OwnedValue>) -> Result<SubOpts, String> {
+pub fn parse_opts(o: &HashMap<String, OwnedVariant>) -> Result<SubOpts, String> {
     let topics: HashSet<String> = get_strings(o, "topics");
     for t in &topics {
         if !TOPICS.contains(&t.as_str()) {
@@ -66,12 +66,12 @@ impl Iface {
     }
 
     /// Static hardware info; every value is a JSON string.
-    async fn get_static_info(&self) -> HashMap<String, OwnedValue> {
+    async fn get_static_info(&self) -> HashMap<String, OwnedVariant> {
         self.shared.static_info.lock().unwrap().iter().map(|(k, v)| (k.clone(), ov_str(v))).collect()
     }
 
     /// For each feature: availability, the reason when missing and a hint. Values are JSON strings.
-    async fn get_capabilities(&self) -> HashMap<String, OwnedValue> {
+    async fn get_capabilities(&self) -> HashMap<String, OwnedVariant> {
         let caps = self.shared.caps.lock().unwrap().clone();
         let mut out = HashMap::new();
         for c in caps["capabilities"].as_array().into_iter().flatten() {
@@ -82,7 +82,7 @@ impl Iface {
         out
     }
 
-    async fn subscribe(&self, options: HashMap<String, OwnedValue>, #[zbus(header)] hdr: Header<'_>) -> fdo::Result<String> {
+    async fn subscribe(&self, options: HashMap<String, OwnedVariant>, #[zbus(header)] hdr: Header<'_>) -> fdo::Result<String> {
         let opts = parse_opts(&options).map_err(fdo::Error::InvalidArgs)?;
         let sender = hdr.sender().map(|s| s.to_string()).unwrap_or_default();
         let (reply, rx) = oneshot::channel();
@@ -90,7 +90,7 @@ impl Iface {
         rx.await.map_err(|_| fdo::Error::Failed("daemon is shutting down".into()))
     }
 
-    async fn update_subscription(&self, id: String, options: HashMap<String, OwnedValue>) -> fdo::Result<()> {
+    async fn update_subscription(&self, id: String, options: HashMap<String, OwnedVariant>) -> fdo::Result<()> {
         let opts = parse_opts(&options).map_err(fdo::Error::InvalidArgs)?;
         self.tx.send(Cmd::Update { id, opts }).map_err(|_| fdo::Error::Failed("daemon is shutting down".into()))
     }
@@ -105,7 +105,7 @@ impl Iface {
         self.shared.history.lock().unwrap().get(&metric, seconds.min(86_400), now)
     }
 
-    async fn list_audio_devices(&self) -> Vec<HashMap<String, OwnedValue>> {
+    async fn list_audio_devices(&self) -> Vec<HashMap<String, OwnedVariant>> {
         self.shared
             .devices
             .lock()
@@ -113,12 +113,12 @@ impl Iface {
             .iter()
             .map(|d| {
                 let mut m = HashMap::new();
-                m.insert("id".to_string(), OwnedValue::from(d.id));
+                m.insert("id".to_string(), OwnedVariant::from(d.id));
                 m.insert("name".to_string(), ov_str(&d.name));
                 m.insert("description".to_string(), ov_str(&d.description));
                 m.insert("kind".to_string(), ov_str(d.kind));
                 m.insert("state".to_string(), ov_str(d.state));
-                m.insert("default".to_string(), OwnedValue::from(d.is_default));
+                m.insert("default".to_string(), OwnedVariant::from(d.is_default));
                 m
             })
             .collect()
@@ -184,7 +184,7 @@ impl Iface {
     }
 
     #[zbus(signal)]
-    pub async fn snapshot(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+    pub async fn snapshot(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedVariant>) -> zbus::Result<()>;
 
     #[zbus(signal)]
     pub async fn spectrum(
@@ -192,14 +192,14 @@ impl Iface {
         subscription: String,
         bands: Vec<u8>,
         right: Vec<u8>,
-        levels: HashMap<String, OwnedValue>,
+        levels: HashMap<String, OwnedVariant>,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]
-    pub async fn media_changed(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+    pub async fn media_changed(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedVariant>) -> zbus::Result<()>;
 
     #[zbus(signal)]
-    pub async fn alert(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+    pub async fn alert(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedVariant>) -> zbus::Result<()>;
 
     #[zbus(signal)]
     pub async fn capabilities_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;

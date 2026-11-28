@@ -1,21 +1,5 @@
-mod alerts;
-mod audio;
-mod caps;
-mod collect;
-mod config;
-mod consts;
-mod dbus;
-mod engine;
-mod history;
-mod media;
-mod mock;
-mod net_fetch;
-mod nm;
-mod power;
-mod privileged;
-mod root;
-mod util;
 
+use deskpulsed::{caps, collect, config, consts, dbus, engine, history, root};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use tracing_subscriber::prelude::*;
@@ -62,12 +46,11 @@ fn init_logging(verbose: bool) {
     let registry = tracing_subscriber::registry().with(filter);
     // Under systemd use the journal; interactively write to stderr.
     let on_journal = std::env::var_os("JOURNAL_STREAM").is_some() && !verbose;
-    if on_journal {
-        if let Ok(j) = tracing_journald::layer() {
+    if on_journal
+        && let Ok(j) = tracing_journald::layer() {
             registry.with(j).init();
             return;
         }
-    }
     registry.with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_target(false)).init();
 }
 
@@ -92,7 +75,7 @@ fn probe_json(root: &root::Root) -> Value {
     })
 }
 
-use collect::ram;
+use deskpulsed::collect::ram;
 
 async fn dump(root: &root::Root) -> Value {
     let mut cpu = collect::cpu::Cpu::new(root);
@@ -180,13 +163,11 @@ async fn serve(root: root::Root, mock: bool) -> zbus::Result<()> {
             let Ok(mut stream) = proxy.receive_name_owner_changed().await else { return };
             use futures_lite::StreamExt;
             while let Some(sig) = stream.next().await {
-                if let Ok(args) = sig.args() {
-                    if args.new_owner().is_none() {
-                        if let Some(old) = args.old_owner().as_ref() {
+                if let Ok(args) = sig.args()
+                    && args.new_owner().is_none()
+                        && let Some(old) = args.old_owner().as_ref() {
                             let _ = tx.send(engine::Cmd::SenderGone(old.to_string()));
                         }
-                    }
-                }
             }
         });
     }

@@ -69,7 +69,7 @@ impl Root {
 pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let (pa, na) = split_num(a);
     let (pb, nb) = split_num(b);
-    pa.cmp(&pb).then(na.cmp(&nb)).then(a.cmp(b))
+    pa.cmp(pb).then(na.cmp(&nb)).then(a.cmp(b))
 }
 
 fn split_num(s: &str) -> (&str, u64) {

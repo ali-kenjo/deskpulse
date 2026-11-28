@@ -82,6 +82,8 @@ pub fn spawn(events: UnboundedSender<Event>) -> Handle {
     Handle { tx, join: Some(join) }
 }
 
+type ProxyMap = Rc<RefCell<HashMap<u32, (Box<dyn ProxyT>, Box<dyn Listener>)>>>;
+
 #[derive(Clone)]
 struct NodeRec {
     name: String,
@@ -142,7 +144,7 @@ fn run(rx: pw::channel::Receiver<Cmd>, events: UnboundedSender<Event>) -> Result
     let registry_weak = registry.downgrade();
 
     let shared = Rc::new(RefCell::new(Shared::default()));
-    let proxies: Rc<RefCell<HashMap<u32, (Box<dyn ProxyT>, Box<dyn Listener>)>>> = Rc::new(RefCell::new(HashMap::new()));
+    let proxies: ProxyMap = Rc::new(RefCell::new(HashMap::new()));
 
     let sh = shared.clone();
     let px = proxies.clone();
@@ -182,11 +184,10 @@ fn run(rx: pw::channel::Receiver<Cmd>, events: UnboundedSender<Event>) -> Result
                                 if rec.state != st {
                                     rec.state = st;
                                 }
-                                if let Some(p) = info.props() {
-                                    if let Some(d) = p.get("node.description") {
+                                if let Some(p) = info.props()
+                                    && let Some(d) = p.get("node.description") {
                                         rec.description = d.to_string();
                                     }
-                                }
                             }
                             s.dirty_devices = true;
                         })
@@ -335,7 +336,7 @@ fn reconcile(
                     let limit = if a.probe && !a.sounded.get() { 0.35 } else { 2.0 };
                     let silent_for = a.silent_since.get().map(|t| now.duration_since(t).as_secs_f64());
                     let stale = a.started.elapsed().as_secs_f64() > 3.0 && !a.sounded.get() && a.silent_since.get().is_none();
-                    if silent_for.map_or(false, |s| s >= limit) || stale {
+                    if silent_for.is_some_and(|s| s >= limit) || stale {
                         to_stop.push(key.clone());
                         cooldown.borrow_mut().insert(key.clone(), now + Duration::from_secs(4));
                     }
@@ -378,7 +379,7 @@ fn reconcile(
             if !running {
                 continue;
             }
-            if cooldown.borrow().get(&d.key).map_or(false, |t| now < *t) {
+            if cooldown.borrow().get(&d.key).is_some_and(|t| now < *t) {
                 continue;
             }
         } else {
@@ -471,7 +472,7 @@ fn start_stream(
             if n == 0 {
                 return;
             }
-            let samples: Vec<f32> = bytes[..n * 4].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            let samples: Vec<f32> = bytes[..n * 4].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
             let Some(an) = d.analyzer.as_mut() else { return };
             an.push(&samples, d.channels);
             let now = Instant::now();

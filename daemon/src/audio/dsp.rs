@@ -129,6 +129,7 @@ impl Analyzer {
         self.last_len = take;
     }
 
+    #[allow(clippy::needless_range_loop)] // windowing two parallel buffers
     fn magnitudes(&mut self, which: u8) -> Vec<f32> {
         let src = match which {
             0 => &self.mono,
@@ -144,6 +145,7 @@ impl Analyzer {
         self.spectrum.iter().map(|c| c.norm() * norm).collect()
     }
 
+    #[allow(clippy::needless_range_loop)] // the band index addresses edges, tilt and output together
     fn bands_from_mag(&self, mag: &[f32]) -> [f32; BANDS] {
         let bin_hz = self.rate / FFT_SIZE as f32;
         let mut out = [0.0f32; BANDS];
@@ -181,6 +183,7 @@ impl Analyzer {
     }
 
     /// Analyse the current window. `stereo` also computes per-channel bands.
+    #[allow(clippy::needless_range_loop)] // flux accumulates over bins while updating the previous spectrum
     pub fn process(&mut self, stereo: bool, dt: f32) -> Frame {
         // Time-domain levels over the latest hop (or the last 1024 samples).
         let n = self.last_len.clamp(256, FFT_SIZE);

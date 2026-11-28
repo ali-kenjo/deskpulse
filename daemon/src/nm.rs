@@ -2,7 +2,7 @@
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::{OwnedObjectPath, OwnedVariant};
 use zbus::Connection;
 
 const NM: &str = "org.freedesktop.NetworkManager";
@@ -13,13 +13,13 @@ async fn proxy<'a>(conn: &'a Connection, path: &str, iface: &str) -> Option<zbus
 
 async fn prop<T>(conn: &Connection, path: &str, iface: &str, name: &str) -> Option<T>
 where
-    T: TryFrom<OwnedValue>,
+    T: TryFrom<OwnedVariant>,
 {
-    let v: OwnedValue = proxy(conn, path, iface).await?.get_property(name).await.ok()?;
+    let v: OwnedVariant = proxy(conn, path, iface).await?.get_property(name).await.ok()?;
     T::try_from(v).ok()
 }
 
-type Dict = HashMap<String, OwnedValue>;
+type Dict = HashMap<String, OwnedVariant>;
 
 fn dict_str(d: &Dict, k: &str) -> Option<String> {
     d.get(k).and_then(|v| String::try_from(v.clone()).ok())
@@ -125,11 +125,10 @@ pub async fn details(conn: &Connection, iface: &str) -> Value {
     let hw: Option<String> = prop(conn, &dp, dev_if, "HwAddress").await;
 
     let mut connection_name = None;
-    if let Some(ac) = &ac {
-        if ac.as_str() != "/" {
+    if let Some(ac) = &ac
+        && ac.as_str() != "/" {
             connection_name = prop::<String>(conn, ac.as_str(), "org.freedesktop.NetworkManager.Connection.Active", "Id").await;
         }
-    }
     let mut out = json!({
         "available": true, "iface": iface, "device_type": dtype,
         "connection": connection_name, "mac": hw,

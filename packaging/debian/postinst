@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
+    cat >&2 <<'MSG'
+
+  Deskpulse is installed.
+  GNOME Shell only discovers new extensions when you sign in:
+    1. Log out and log back in.
+    2. Enable "Deskpulse" in the Extensions app (or run:
+       gnome-extensions enable deskpulse@ali-kenjo.github.io).
+  Your widgets appear on the right side of the desktop. Press Super+Alt+W to arrange them.
+
+MSG
+fi
+exit 0

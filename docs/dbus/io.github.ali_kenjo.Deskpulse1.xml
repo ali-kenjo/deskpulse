@@ -1,0 +1,104 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="io.github.ali_kenjo.Deskpulse1">
+    <!--
+     Static hardware info; every value is a JSON string.
+     -->
+    <method name="GetStaticInfo">
+      <arg type="a{sv}" direction="out"/>
+    </method>
+    <!--
+     For each feature: availability, the reason when missing and a hint. Values are JSON strings.
+     -->
+    <method name="GetCapabilities">
+      <arg type="a{sv}" direction="out"/>
+    </method>
+    <method name="Subscribe">
+      <arg name="options" type="a{sv}" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="UpdateSubscription">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="options" type="a{sv}" direction="in"/>
+    </method>
+    <method name="Unsubscribe">
+      <arg name="id" type="s" direction="in"/>
+    </method>
+    <!--
+     (timestamp in unix ms, value) pairs.
+     -->
+    <method name="GetHistory">
+      <arg name="metric" type="s" direction="in"/>
+      <arg name="seconds" type="u" direction="in"/>
+      <arg type="a(xd)" direction="out"/>
+    </method>
+    <method name="ListAudioDevices">
+      <arg type="aa{sv}" direction="out"/>
+    </method>
+    <method name="MediaControl">
+      <arg name="player" type="s" direction="in"/>
+      <arg name="action" type="s" direction="in"/>
+    </method>
+    <!--
+     Current media state as JSON text.
+     -->
+    <method name="GetMedia">
+      <arg type="s" direction="out"/>
+    </method>
+    <!--
+     Data usage report as JSON text.
+     -->
+    <method name="GetUsage">
+      <arg type="s" direction="out"/>
+    </method>
+    <!--
+     scope: "usage"
+     -->
+    <method name="ResetUsage">
+      <arg name="scope" type="s" direction="in"/>
+    </method>
+    <!--
+     Settings pushed by the extension (JSON). Unknown keys are ignored.
+     -->
+    <method name="SetConfig">
+      <arg name="json_text" type="s" direction="in"/>
+    </method>
+    <!--
+     what: "public_ip" | "caps" | "static"
+     -->
+    <method name="Refresh">
+      <arg name="what" type="s" direction="in"/>
+    </method>
+    <!--
+     action: "enable-power-readings" | "disable-power-readings" | "read-memory-details".
+     Returns JSON {"ok":bool,"message":string}. Never runs unprompted; pkexec asks the user.
+     -->
+    <method name="RunPrivilegedSetup">
+      <arg name="action" type="s" direction="in"/>
+      <arg type="s" direction="out"/>
+    </method>
+    <signal name="Snapshot">
+      <arg name="data" type="a{sv}"/>
+    </signal>
+    <signal name="Spectrum">
+      <arg name="subscription" type="s"/>
+      <arg name="bands" type="ay"/>
+      <arg name="right" type="ay"/>
+      <arg name="levels" type="a{sv}"/>
+    </signal>
+    <signal name="MediaChanged">
+      <arg name="data" type="a{sv}"/>
+    </signal>
+    <signal name="Alert">
+      <arg name="data" type="a{sv}"/>
+    </signal>
+    <signal name="CapabilitiesChanged">
+    </signal>
+    <signal name="AudioDevicesChanged">
+    </signal>
+    <property name="ApiVersion" type="u" access="read">
+      <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="const"/>
+    </property>
+  </interface>
+</node>

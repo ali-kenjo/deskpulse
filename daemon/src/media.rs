@@ -4,7 +4,7 @@ use crate::net_fetch;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::Instant;
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 use zbus::Connection;
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
@@ -24,15 +24,15 @@ async fn list_players(conn: &Connection) -> Vec<String> {
     names.into_iter().map(|n| n.to_string()).filter(|n| n.starts_with(PREFIX)).collect()
 }
 
-fn s_of(v: &OwnedValue) -> Option<String> {
+fn s_of(v: &OwnedVariant) -> Option<String> {
     String::try_from(v.clone()).ok()
 }
 
 async fn player_state(conn: &Connection, name: &str) -> Option<Value> {
     let props = zbus::fdo::PropertiesProxy::builder(conn).destination(name.to_owned()).path(PATH).build().await.ok()?;
-    let all = props.get_all(zbus::names::InterfaceName::try_from(PLAYER).ok()?.into()).await.ok()?;
+    let all = props.get_all(zbus::names::InterfaceName::try_from(PLAYER).ok()?).await.ok()?;
     let status = all.get("PlaybackStatus").and_then(s_of).unwrap_or_else(|| "Stopped".into());
-    let md: HashMap<String, OwnedValue> = all.get("Metadata").and_then(|v| HashMap::<String, OwnedValue>::try_from(v.clone()).ok()).unwrap_or_default();
+    let md: HashMap<String, OwnedVariant> = all.get("Metadata").and_then(|v| HashMap::<String, OwnedVariant>::try_from(v.clone()).ok()).unwrap_or_default();
     let title = md.get("xesam:title").and_then(s_of).unwrap_or_default();
     let artist = md
         .get("xesam:artist")
@@ -42,12 +42,12 @@ async fn player_state(conn: &Connection, name: &str) -> Option<Value> {
         .unwrap_or_default();
     let album = md.get("xesam:album").and_then(s_of).unwrap_or_default();
     let art_url = md.get("mpris:artUrl").and_then(s_of);
-    let num = |v: &OwnedValue| i64::try_from(v.clone()).ok().or_else(|| u64::try_from(v.clone()).ok().map(|n| n as i64));
+    let num = |v: &OwnedVariant| i64::try_from(v.clone()).ok().or_else(|| u64::try_from(v.clone()).ok().map(|n| n as i64));
     let length = md.get("mpris:length").and_then(num);
     let position = all.get("Position").and_then(num);
     let b = |k: &str| all.get(k).and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
     let identity = match zbus::Proxy::new(conn, name.to_owned(), PATH, "org.mpris.MediaPlayer2").await {
-        Ok(p) => p.get_property::<OwnedValue>("Identity").await.ok().and_then(|v| s_of(&v)),
+        Ok(p) => p.get_property::<OwnedVariant>("Identity").await.ok().and_then(|v| s_of(&v)),
         Err(_) => None,
     };
     Some(json!({
@@ -67,7 +67,7 @@ impl Media {
             if let Some(s) = player_state(conn, n).await {
                 if s["status"] == "Playing" {
                     // A player that just started playing becomes the most recent one.
-                    let was = self.last_state.as_ref().map_or(false, |l| l["player"] == *n && l["status"] == "Playing");
+                    let was = self.last_state.as_ref().is_some_and(|l| l["player"] == *n && l["status"] == "Playing");
                     if !was || !self.last_playing.contains_key(n) {
                         self.last_playing.insert(n.clone(), now);
                     }

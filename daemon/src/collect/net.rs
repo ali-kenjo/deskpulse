@@ -1,7 +1,6 @@
 //! Network throughput from /sys/class/net, default-route detection and addresses.
 
 use crate::root::Root;
-use crate::util::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::Instant;

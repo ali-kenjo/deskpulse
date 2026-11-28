@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+case "$1" in
+remove|purge)
+    glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
+    # Undo the optional power-readings setup if the user enabled it.
+    rm -f /etc/udev/rules.d/90-deskpulse-rapl.rules
+    if getent group deskpulse >/dev/null 2>&1; then
+        groupdel deskpulse >/dev/null 2>&1 || true
+    fi
+    udevadm control --reload >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0

@@ -1,0 +1,241 @@
+processor	: 0
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 0
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 1
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 1
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 2
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 2
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 3
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 3
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 4
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 4
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 5
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 5
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 6
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 6
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 7
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 7
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 8
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 8
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 9
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 9
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 10
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 10
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 11
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 11
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 12
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 12
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 13
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 13
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 14
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 14
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 15
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 15
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 16
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 0
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 17
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 1
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 18
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 2
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 19
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 3
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 20
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 4
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni
+
+processor	: 21
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 170
+model name	: Intel(R) Core(TM) Ultra 7 155H
+stepping	: 1
+microcode	: 0x1c
+cpu MHz		: 3000.0
+core id		: 5
+flags		: fpu avx avx2 aes sha_ni vmx fma sse4_2 avx_vnni

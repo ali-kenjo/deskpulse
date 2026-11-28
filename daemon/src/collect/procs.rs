@@ -11,13 +11,12 @@ pub fn unescape_unit(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'\\' && i + 3 < b.len() + 0 && b[i + 1] == b'x' {
-            if let Ok(v) = u8::from_str_radix(&s[i + 2..i + 4], 16) {
+        if b[i] == b'\\' && i + 3 < b.len() && b[i + 1] == b'x'
+            && let Ok(v) = u8::from_str_radix(&s[i + 2..i + 4], 16) {
                 out.push(v);
                 i += 4;
                 continue;
             }
-        }
         out.push(b[i]);
         i += 1;
     }
@@ -37,7 +36,7 @@ pub fn app_id_from_cgroup(cgroup_text: &str) -> Option<String> {
             // Strip the trailing "-<pid>" or "@autostart" / "@<uuid>".
             let rest = rest.split('@').next().unwrap_or(rest);
             let mut parts: Vec<&str> = rest.split('-').collect();
-            if parts.last().map_or(false, |p| p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty()) {
+            if parts.last().is_some_and(|p| p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty()) {
                 parts.pop();
             }
             // Drop launcher prefix (gnome, flatpak, snap, kde …) when something remains.
@@ -65,6 +64,12 @@ pub struct DesktopEntry {
 pub struct DesktopIndex {
     dirs: Vec<String>,
     cache: HashMap<String, Option<DesktopEntry>>,
+}
+
+impl Default for DesktopIndex {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl DesktopIndex {
@@ -198,20 +203,18 @@ impl Procs {
         let mut list: Vec<&mut Group> = groups.values_mut().collect();
 
         // PSS (proportional) for the biggest RSS groups only: smaps_rollup is not free.
-        list.sort_by(|a, b| b.rss.cmp(&a.rss));
+        list.sort_by_key(|g| std::cmp::Reverse(g.rss));
         let big: Vec<String> = list.iter().take(12).map(|g| g.key.clone()).collect();
         let mut pss_by_group: HashMap<String, u64> = HashMap::new();
         for (pid, key) in &pid_group {
             if !big.contains(key) {
                 continue;
             }
-            if let Some(t) = self.root.read(&format!("/proc/{pid}/smaps_rollup")) {
-                if let Some(l) = t.lines().find(|l| l.starts_with("Pss:")) {
-                    if let Some(kb) = l.split_whitespace().nth(1).and_then(|x| x.parse::<u64>().ok()) {
+            if let Some(t) = self.root.read(&format!("/proc/{pid}/smaps_rollup"))
+                && let Some(l) = t.lines().find(|l| l.starts_with("Pss:"))
+                    && let Some(kb) = l.split_whitespace().nth(1).and_then(|x| x.parse::<u64>().ok()) {
                         *pss_by_group.entry(key.clone()).or_insert(0) += kb * 1024;
                     }
-                }
-            }
         }
         for g in list.iter_mut() {
             if let Some(p) = pss_by_group.get(&g.key) {
