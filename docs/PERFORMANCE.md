@@ -15,6 +15,18 @@ Measured on the author's laptop (i5-10300H, GTX 1660 Ti Max-Q + UHD 630, 16 GB, 
 | Locked or blanked screen: no wakeups from the extension, daemon idle | implemented (widgets unsubscribe, daemon has no timers when nobody listens; integration test `the_daemon_goes_idle_when_its_only_subscriber_leaves`). Wakeup counts with `powertop` not measured yet | open |
 | dGPU stays `suspended` for 10 minutes | **not measurable on this machine right now**: an HDMI monitor is connected to the NVIDIA output, so the card is always `active`. To be done in the acceptance run with the monitor unplugged | open |
 
+### Measured on the real desktop (music playing through the default output, six widgets)
+
+| Visualizer cap | gnome-shell, extension on | extension off | cost |
+|---|---|---|---|
+| 60 fps (Pillars) | 27.5 % | 4.3 % | ≈ +23 % |
+| 30 fps (Pillars, new default) | 17.6 % | 4.6 % | ≈ +13 % |
+| no audio (widgets only) | 7.5–8.2 % | 4.4 % | ≈ +3.5 % |
+
+So the 3 % budget is **not met** while music plays: about 4 ms of shell time per frame, of which the Cairo drawing is
+roughly 1 ms; the rest is texture upload and compositing, which St does not let us avoid. Card styling (shadow, rounding,
+blurred background) is worth about 1 %. Settings → Sound offers 15 fps for a lighter load; Halo draws in 0.3 ms per frame.
+
 ## What was done to get there
 
 * **NVML is expensive** on laptop GPUs (`throttle_reasons` alone takes ~30 ms, `power_usage` ~7 ms). The compact view

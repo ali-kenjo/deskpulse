@@ -116,9 +116,9 @@ export class VisualizerWidget extends WidgetBase {
     }
 
     private get fps(): number {
-        let f = this.optNum('fps', this.ctx.prefs.int('audio-fps')) >= 60 ? 60 : 30;
-        // Battery, animations off, or a frame that takes too long to draw on this machine: 30 fps.
-        if (this._onBattery || !this.ctx.theme.animationsEnabled || this._guardCap) f = 30;
+        let f = clamp(Math.round(this.optNum('fps', this.ctx.prefs.int('audio-fps'))), 10, 60);
+        // Battery, animations off, or a frame that takes too long to draw on this machine: at most 30 fps.
+        if (this._onBattery || !this.ctx.theme.animationsEnabled || this._guardCap) f = Math.min(f, 30);
         return f;
     }
 

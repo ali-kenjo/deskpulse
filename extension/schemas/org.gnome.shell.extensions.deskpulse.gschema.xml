@@ -113,7 +113,7 @@
       <summary>Default sensitivity (0 = automatic)</summary>
     </key>
     <key name="audio-fps" type="i">
-      <range min="30" max="60"/>
+      <range min="10" max="60"/>
       <default>30</default>
       <summary>Default visualizer frame-rate cap</summary>
       <description>30 fps is the default because every frame costs shell CPU; 60 fps follows the screen's frame clock.</description>

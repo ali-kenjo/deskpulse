@@ -34,6 +34,17 @@ measure() {
 sleep 2
 echo "case: gnome-shell (nested, software rendering) and deskpulsed, percent of one core over ${SECS}s"
 ev "(()=>{const d=globalThis.__deskpulse; for(const w of [...d.layout.widgets.values()]) if(w.record.type!=='visualizer') d.layout.removeWidget(w.record.id,false); return 'ok'})()"
+if [ -n "${PROBE_STYLE:-}" ]; then
+  set_viz pillars rise 360 360
+  measure "full card style, pillars L"
+  ev "(()=>{const w=[...globalThis.__deskpulse.layout.widgets.values()].find(x=>x.record.type==='visualizer'); w.actor.set_style('border-radius: 20px; border: 1px solid rgba(255,255,255,0.16); background-image: ' + (w.actor.get_style().match(/background-image:[^;]*;/)||[''])[0].replace('background-image:','').trim()); return 'ok'})()"
+  measure "no shadow, pillars L"
+  ev "(()=>{const w=[...globalThis.__deskpulse.layout.widgets.values()].find(x=>x.record.type==='visualizer'); w.actor.set_style('border-radius: 20px; background-color: rgba(20,20,26,0.7);'); return 'ok'})()"
+  measure "flat color only, pillars L"
+  ev "(()=>{const w=[...globalThis.__deskpulse.layout.widgets.values()].find(x=>x.record.type==='visualizer'); w.actor.set_style('background-color: rgba(20,20,26,0.7);'); return 'ok'})()"
+  measure "square flat color, pillars L"
+  exit 0
+fi
 if [ -n "${PROBE_REDIRECT:-}" ]; then
   set_viz pillars rise 360 360
   measure "plain cards, pillars L"

@@ -82,7 +82,7 @@ const OPTIONS: Record<WidgetType, OptSpec[]> = {
         {key: 'smooth', label: 'Snappy ↔ Smooth (0.6 – 1.6)', kind: 'number', def: 1, min: 0.6, max: 1.6, step: 0.1},
         {key: 'fmin', label: 'Lowest frequency (Hz)', kind: 'number', def: 30, min: 20, max: 2000, step: 10},
         {key: 'fmax', label: 'Highest frequency (Hz)', kind: 'number', def: 16000, min: 500, max: 20000, step: 100},
-        {key: 'fps', label: 'Frame-rate cap', kind: 'choice', def: 60, choices: [['30', '30 fps'], ['60', '60 fps']]},
+        {key: 'fps', label: 'Frame-rate cap', kind: 'choice', def: 30, choices: [['15', '15 fps (lightest)'], ['30', '30 fps'], ['60', '60 fps (heaviest)']]},
         {key: 'now-playing', label: 'Show now playing in the expanded view', kind: 'bool', def: true},
         {key: 'edge', label: 'Aurora edge strip position', kind: 'choice', def: 'bottom', choices: [['bottom', 'Bottom edge'], ['top', 'Top edge']]},
     ],
@@ -391,7 +391,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         const g = new Adw.PreferencesGroup({title: _('Sound visualizer defaults'), description: _('Used by new visualizers; each widget can override them.')});
         g.add(mkChoiceRow('Default design', undefined, [['pillars', 'Pillars'], ['silk', 'Silk'], ['halo', 'Halo'], ['aurora', 'Aurora']], prefs.str('audio-default-style'), v => prefs.setStr('audio-default-style', v)));
         g.add(mkSpin('Sensitivity (0 = automatic)', undefined, prefs.dbl('audio-sensitivity'), 0, 8, 0.1, v => prefs.gs.set_double('audio-sensitivity', v)));
-        g.add(mkChoiceRow('Frame-rate cap', 'Always 30 fps on battery.', [['30', '30 fps'], ['60', '60 fps']], String(prefs.int('audio-fps')), v => prefs.gs.set_int('audio-fps', Number(v))));
+        g.add(mkChoiceRow('Frame-rate cap', 'At most 30 fps on battery. Every frame costs CPU in GNOME Shell: about 13 % of one core at 30 fps and 23 % at 60 fps on the author’s laptop.', [['15', '15 fps (lightest)'], ['30', '30 fps'], ['60', '60 fps (heaviest)']], String(prefs.int('audio-fps')), v => prefs.gs.set_int('audio-fps', Number(v))));
         const sourceRow = new Adw.ComboRow({title: _('Audio source'), subtitle: _('Output devices are monitored while they play; inputs use the microphone.')});
         const sources: Choice[] = [['default', 'Default output']];
         sourceRow.model = Gtk.StringList.new([_('Default output')]);
