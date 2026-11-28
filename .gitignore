@@ -1,0 +1,8 @@
+/daemon/target/
+/extension/node_modules/
+/extension/build/
+/dist/
+*.log
+*.mo
+.DS_Store
+widgets-app-build-prompt.md.bak

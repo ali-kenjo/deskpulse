@@ -1,0 +1,214 @@
+//! The D-Bus API `io.github.ali_kenjo.Deskpulse1` (documented in docs/DBUS_API.md).
+//!
+//! Convention: structured payloads travel as JSON text inside `a{sv}` string variants, so
+//! the API stays small and the GJS side only needs `JSON.parse`.
+
+use crate::consts;
+use crate::engine::{ov_f64, ov_str, AudioOpts, Cmd, Shared, SubOpts, TOPICS};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::oneshot;
+use zbus::message::Header;
+use zbus::object_server::SignalEmitter;
+use zbus::zvariant::OwnedValue;
+use zbus::{fdo, interface};
+
+pub struct Iface {
+    pub tx: UnboundedSender<Cmd>,
+    pub shared: Arc<Shared>,
+    pub conn: zbus::Connection,
+}
+
+fn get_strings(o: &HashMap<String, OwnedValue>, k: &str) -> HashSet<String> {
+    o.get(k).and_then(|v| Vec::<String>::try_from(v.clone()).ok()).map(|v| v.into_iter().collect()).unwrap_or_default()
+}
+fn get_u32(o: &HashMap<String, OwnedValue>, k: &str) -> Option<u32> {
+    o.get(k).and_then(|v| u32::try_from(v.clone()).ok())
+}
+fn get_f64(o: &HashMap<String, OwnedValue>, k: &str) -> Option<f64> {
+    o.get(k).and_then(|v| f64::try_from(v.clone()).ok())
+}
+fn get_bool(o: &HashMap<String, OwnedValue>, k: &str) -> Option<bool> {
+    o.get(k).and_then(|v| bool::try_from(v.clone()).ok())
+}
+fn get_str(o: &HashMap<String, OwnedValue>, k: &str) -> Option<String> {
+    o.get(k).and_then(|v| String::try_from(v.clone()).ok())
+}
+
+/// Parse Subscribe/UpdateSubscription options.
+pub fn parse_opts(o: &HashMap<String, OwnedValue>) -> Result<SubOpts, String> {
+    let topics: HashSet<String> = get_strings(o, "topics");
+    for t in &topics {
+        if !TOPICS.contains(&t.as_str()) {
+            return Err(format!("unknown topic '{t}'"));
+        }
+    }
+    let expanded: HashSet<String> = get_strings(o, "expanded").into_iter().filter(|t| topics.contains(t)).collect();
+    let audio = get_str(o, "audio_source").map(|source| AudioOpts {
+        source,
+        bands: get_u32(o, "audio_bands").unwrap_or(32).clamp(4, 256) as usize,
+        fmin: get_f64(o, "audio_fmin").unwrap_or(30.0).clamp(20.0, 15_000.0) as f32,
+        fmax: get_f64(o, "audio_fmax").unwrap_or(16_000.0).clamp(100.0, 20_000.0) as f32,
+        stereo: get_bool(o, "audio_stereo").unwrap_or(false),
+        fps: get_u32(o, "audio_fps").unwrap_or(60).clamp(10, 60),
+        gain: get_f64(o, "audio_gain").unwrap_or(0.0).clamp(0.0, 8.0) as f32,
+    });
+    Ok(SubOpts { topics, expanded, interval_ms: get_u32(o, "interval_ms").unwrap_or(1000).clamp(250, 60_000), audio })
+}
+
+#[interface(name = "io.github.ali_kenjo.Deskpulse1")]
+impl Iface {
+    #[zbus(property(emits_changed_signal = "const"))]
+    async fn api_version(&self) -> u32 {
+        consts::API_VERSION
+    }
+
+    /// Static hardware info; every value is a JSON string.
+    async fn get_static_info(&self) -> HashMap<String, OwnedValue> {
+        self.shared.static_info.lock().unwrap().iter().map(|(k, v)| (k.clone(), ov_str(v))).collect()
+    }
+
+    /// For each feature: availability, the reason when missing and a hint. Values are JSON strings.
+    async fn get_capabilities(&self) -> HashMap<String, OwnedValue> {
+        let caps = self.shared.caps.lock().unwrap().clone();
+        let mut out = HashMap::new();
+        for c in caps["capabilities"].as_array().into_iter().flatten() {
+            if let Some(id) = c["id"].as_str() {
+                out.insert(id.to_string(), ov_str(&c.to_string()));
+            }
+        }
+        out
+    }
+
+    async fn subscribe(&self, options: HashMap<String, OwnedValue>, #[zbus(header)] hdr: Header<'_>) -> fdo::Result<String> {
+        let opts = parse_opts(&options).map_err(fdo::Error::InvalidArgs)?;
+        let sender = hdr.sender().map(|s| s.to_string()).unwrap_or_default();
+        let (reply, rx) = oneshot::channel();
+        self.tx.send(Cmd::Subscribe { sender, opts, reply }).map_err(|_| fdo::Error::Failed("daemon is shutting down".into()))?;
+        rx.await.map_err(|_| fdo::Error::Failed("daemon is shutting down".into()))
+    }
+
+    async fn update_subscription(&self, id: String, options: HashMap<String, OwnedValue>) -> fdo::Result<()> {
+        let opts = parse_opts(&options).map_err(fdo::Error::InvalidArgs)?;
+        self.tx.send(Cmd::Update { id, opts }).map_err(|_| fdo::Error::Failed("daemon is shutting down".into()))
+    }
+
+    async fn unsubscribe(&self, id: String) {
+        let _ = self.tx.send(Cmd::Unsubscribe { id });
+    }
+
+    /// (timestamp in unix ms, value) pairs.
+    async fn get_history(&self, metric: String, seconds: u32) -> Vec<(i64, f64)> {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+        self.shared.history.lock().unwrap().get(&metric, seconds.min(86_400), now)
+    }
+
+    async fn list_audio_devices(&self) -> Vec<HashMap<String, OwnedValue>> {
+        self.shared
+            .devices
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                let mut m = HashMap::new();
+                m.insert("id".to_string(), OwnedValue::from(d.id));
+                m.insert("name".to_string(), ov_str(&d.name));
+                m.insert("description".to_string(), ov_str(&d.description));
+                m.insert("kind".to_string(), ov_str(d.kind));
+                m.insert("state".to_string(), ov_str(d.state));
+                m.insert("default".to_string(), OwnedValue::from(d.is_default));
+                m
+            })
+            .collect()
+    }
+
+    async fn media_control(&self, player: String, action: String) -> fdo::Result<()> {
+        if self.shared.mock {
+            return Ok(());
+        }
+        crate::media::control(&self.conn, &player, &action).await.map_err(|e| fdo::Error::Failed(e.to_string()))
+    }
+
+    /// Current media state as JSON text.
+    async fn get_media(&self) -> String {
+        self.shared.media.lock().unwrap().to_string()
+    }
+
+    /// Data usage report as JSON text.
+    async fn get_usage(&self) -> String {
+        let cfg = self.shared.config.lock().unwrap().clone();
+        match self.shared.usage.lock().unwrap().as_ref() {
+            Some(u) => u.report(crate::collect::usage::local_today(), cfg.usage_cycle_day).to_string(),
+            None => json!({ "available": false }).to_string(),
+        }
+    }
+
+    /// scope: "usage"
+    async fn reset_usage(&self, scope: String) -> fdo::Result<()> {
+        if scope != "usage" {
+            return Err(fdo::Error::InvalidArgs("scope must be 'usage'".into()));
+        }
+        self.tx.send(Cmd::ResetUsage).map_err(|_| fdo::Error::Failed("daemon is shutting down".into()))
+    }
+
+    /// Settings pushed by the extension (JSON). Unknown keys are ignored.
+    async fn set_config(&self, json_text: String) -> fdo::Result<()> {
+        let v: Value = serde_json::from_str(&json_text).map_err(|e| fdo::Error::InvalidArgs(e.to_string()))?;
+        self.shared.config.lock().unwrap().apply(&v);
+        let _ = self.tx.send(Cmd::ConfigChanged);
+        Ok(())
+    }
+
+    /// what: "public_ip" | "caps" | "static"
+    async fn refresh(&self, what: String) {
+        let _ = self.tx.send(Cmd::Refresh(what));
+    }
+
+    /// action: "enable-power-readings" | "disable-power-readings" | "read-memory-details".
+    /// Returns JSON {"ok":bool,"message":string}. Never runs unprompted; pkexec asks the user.
+    async fn run_privileged_setup(&self, action: String, #[zbus(header)] hdr: Header<'_>) -> fdo::Result<String> {
+        let uid = match hdr.sender() {
+            Some(s) => {
+                let dbus = fdo::DBusProxy::new(&self.conn).await?;
+                dbus.get_connection_unix_user(s.clone().into()).await.ok()
+            }
+            None => None,
+        };
+        let res = crate::privileged::run(&action, uid).await;
+        if res["ok"] == true {
+            let _ = self.tx.send(Cmd::CapsChanged);
+        }
+        Ok(res.to_string())
+    }
+
+    #[zbus(signal)]
+    pub async fn snapshot(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    pub async fn spectrum(
+        emitter: &SignalEmitter<'_>,
+        subscription: String,
+        bands: Vec<u8>,
+        right: Vec<u8>,
+        levels: HashMap<String, OwnedValue>,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    pub async fn media_changed(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    pub async fn alert(emitter: &SignalEmitter<'_>, data: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    pub async fn capabilities_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    pub async fn audio_devices_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+}
+
+#[allow(dead_code)]
+fn _unused() {
+    let _ = ov_f64(0.0);
+}
