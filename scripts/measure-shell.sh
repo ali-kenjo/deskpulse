@@ -23,16 +23,25 @@ w.writeframes(b"".join(struct.pack("<hh", int(9000 * math.sin(2 * math.pi * 220 
 PY
 pw-play --target deskpulse-test "$TONE" &
 set_viz() { # design variant w h
-  ev "(()=>{const d=globalThis.__deskpulse; const w=[...d.layout.widgets.values()].find(x=>x.record.type==='visualizer'); const rec=w.record; const copy={...rec, w:$3, h:$4, opts:{...rec.opts, design:'$1', variant:'$2', source:'sink:deskpulse-test', fps:60}}; d.layout.removeWidget(rec.id,false); d.layout.addWidget(copy); return 'ok'})()"
+  ev "(()=>{const d=globalThis.__deskpulse; const w=[...d.layout.widgets.values()].find(x=>x.record.type==='visualizer'); const rec=w.record; const copy={...rec, w:$3, h:$4, opts:{...rec.opts, design:'$1', variant:'$2', source:'sink:deskpulse-test', fps:${FPS:-60}}; d.layout.removeWidget(rec.id,false); d.layout.addWidget(copy); return 'ok'})()"
 }
 measure() {
   sleep 3
   S=$(pidstat -u -h -p "$SPID,$DPID" "$SECS" 1 | awk '/gnome-shell|deskpulsed/ {printf "%s %s%%  ", $NF, $8}')
-  echo "$1: $S"
+  E=$($D.Eval "(()=>{const w=[...globalThis.__deskpulse.layout.widgets.values()].find(x=>x.record.type==='visualizer'); return 'draw ' + w._drawMsEma.toFixed(2) + ' ms/frame, guard=' + w._guardCap})()" | sed "s/^('//; s/',)\$//")
+  echo "$1: $S  [$E]"
 }
 sleep 2
 echo "case: gnome-shell (nested, software rendering) and deskpulsed, percent of one core over ${SECS}s"
 ev "(()=>{const d=globalThis.__deskpulse; for(const w of [...d.layout.widgets.values()]) if(w.record.type!=='visualizer') d.layout.removeWidget(w.record.id,false); return 'ok'})()"
+if [ -n "${PROBE_REDIRECT:-}" ]; then
+  set_viz pillars rise 360 360
+  measure "plain cards, pillars L"
+  ev "(()=>{const C=imports.gi.Clutter; return 'x'})()"
+  ev "(()=>{for(const w of globalThis.__deskpulse.layout.widgets.values()) w.actor.set_offscreen_redirect(1); return 'ok'})()"
+  measure "offscreen-redirected cards, pillars L"
+  exit 0
+fi
 if [ -n "${PROBE_FLOOR:-}" ]; then
   # Floor test: the same widget with the design's draw() replaced by nothing.
   set_viz pillars rise 360 360

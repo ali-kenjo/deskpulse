@@ -51,6 +51,8 @@ export class VisualizerWidget extends WidgetBase {
     private _canvasH = 100;
     private _clock = 0;
     private _bass = 0;
+    private _loopTimer = 0;
+    private _loopMode: 'timeline' | 'timer' | null = null;
     private _drawMsEma = 0;
     private _guardCap = false;
 
@@ -244,6 +246,7 @@ export class VisualizerWidget extends WidgetBase {
         if (key !== this._bandsKey) {
             this._bandsKey = key;
             this.updateSubscription();
+            this.restartLoopIfNeeded();
         }
     }
 
@@ -371,8 +374,19 @@ export class VisualizerWidget extends WidgetBase {
         if (this._running || this._covered) return;
         this._running = true;
         this._lastDraw = 0;
-        this._timeline ??= this.makeTimeline();
-        this._timeline.start();
+        // 60 fps follows the compositor's frame clock. A 30 fps cap uses its own timer: skipping frames
+        // inside a timeline makes the frame clock spin (measured: ~95 % CPU in gnome-shell).
+        if (this.fps >= 60) {
+            this._loopMode = 'timeline';
+            this._timeline ??= this.makeTimeline();
+            this._timeline.start();
+        } else {
+            this._loopMode = 'timer';
+            this._loopTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.round(1000 / this.fps), () => {
+                this.onFrame(GLib.get_monotonic_time() / 1000);
+                return this._running ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
+            });
+        }
     }
 
     private makeTimeline(): Clutter.Timeline {
@@ -384,12 +398,27 @@ export class VisualizerWidget extends WidgetBase {
     private stopLoop(): void {
         this._running = false;
         this._timeline?.stop();
+        if (this._loopTimer) {
+            GLib.source_remove(this._loopTimer);
+            this._loopTimer = 0;
+        }
+        this._loopMode = null;
+    }
+
+    /** The cap changed (battery, guard, option): switch between frame clock and timer. */
+    private restartLoopIfNeeded(): void {
+        if (!this._running) return;
+        const want = this.fps >= 60 ? 'timeline' : 'timer';
+        if (want !== this._loopMode) {
+            this.stopLoop();
+            this.startLoop();
+        }
     }
 
     private onFrame(ms: number): void {
         const now = ms / 1000;
-        const minGap = 1 / this.fps - 0.002;
-        if (this._lastDraw && now - this._lastDraw < minGap && now >= this._lastDraw) return;
+        const minGap = this._loopMode === 'timeline' ? 1 / this.fps - 0.002 : 0;
+        if (minGap && this._lastDraw && now - this._lastDraw < minGap && now >= this._lastDraw) return;
         const dt = this._lastDraw ? clamp(now - this._lastDraw, 0.001, 0.1) : 0.016;
         this._lastDraw = now;
         this._clock += dt;
@@ -444,7 +473,11 @@ export class VisualizerWidget extends WidgetBase {
         if (!this._guardCap && this._drawMsEma > 5) {
             this._guardCap = true;
             this._bandsKey = '';
-            this.updateBands();
+            // Not from inside the repaint handler: restart on the next idle.
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this.updateBands();
+                return GLib.SOURCE_REMOVE;
+            });
         }
     }
 
