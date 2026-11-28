@@ -16,7 +16,7 @@ Log out and back in, then `gnome-extensions enable deskpulse@ali-kenjo.github.io
 | 1 | **CPU** shows the i5-10300H, 4 cores / 8 threads | Expand the CPU widget | ☐ |
 | 1b | Temperature and clocks rise under load; the throttling badge appears if the CPU throttles | `stress-ng --cpu 8 --timeout 60s` | ☐ |
 | 2 | **RAM** slot map matches the real modules (size, type, form factor, speed, part number) | Expand RAM; compare with `sudo dmidecode -t memory` | ☐ |
-| 3a | **NVIDIA** idle in on-demand mode: "Sleeping, power saving", `runtime_status` stays `suspended` | **Unplug the HDMI monitor first** (a display on the dGPU keeps it awake). `watch -n1 cat /sys/bus/pci/devices/0000:01:00.0/power/runtime_status` | ☐ |
+| 3a | **NVIDIA** idle in on-demand mode (not possible on the author's HP laptop: the driver says `Runtime D3 status: Not supported`, so the GPU never suspends; test on other hardware): "Sleeping, power saving", `runtime_status` stays `suspended` | **Unplug the HDMI monitor first** (a display on the dGPU keeps it awake). `watch -n1 cat /sys/bus/pci/devices/0000:01:00.0/power/runtime_status` | ☐ |
 | 3b | It wakes under PRIME offload and shows load, temperature and the process | `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia glxgears` (or `vkcube`) | ☐ |
 | 3c | Afterwards it returns to "Sleeping" | stop the app, wait ~10 s | ☐ |
 | 4 | **Intel UHD 630** shows frequency and busy % | GPU widget, Intel tab | ☐ |
