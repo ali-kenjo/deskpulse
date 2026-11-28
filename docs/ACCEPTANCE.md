@@ -33,3 +33,17 @@ Log out and back in, then `gnome-extensions enable deskpulse@ali-kenjo.github.io
 | 9 | Both themes are readable in light and dark mode on bright and dark wallpapers | Settings → General | ☐ |
 | 10 | Every budget in `PERFORMANCE.md` is met on the real hardware | `scripts/measure-daemon.sh`, `pidstat`, `powertop` | ☐ |
 | 11 | `sudo apt remove deskpulse` leaves nothing behind (udev rule, group, extension) | | ☐ |
+
+## Result of the run on the author's laptop (2026-11-28)
+
+| Item | Outcome |
+|---|---|
+| Install, enable, widgets, German UI, both themes, light/dark | passed |
+| Edit mode: drag, resize, snap, add, remove, palette; layout kept per monitor setup | passed |
+| 3a / 3c dGPU "Sleeping" | **not testable**: this laptop's driver reports `Runtime D3 status: Not supported`, the GPU never suspends |
+| 3b PRIME offload: load, temperature and `glxgears` shown | passed (daemon readings checked: 11 %, 46 °C, P8, 5.9 W, process listed) |
+| 5c microphone indicator while music plays | no problem reported (fix: `Stream/Input/Audio/Internal`) |
+| 7 clock 12/24 h and timezone | no problem reported |
+| CPU power readings opt-in (pkexec + udev rule) | **skipped, untested** |
+| 10 budgets | daemon budgets met; visualizer misses 3 % (≈ +13 % at 30 fps, ≈ +23 % at 60 fps); see PERFORMANCE.md |
+| 11 `apt remove` leaves nothing behind | passed: binary, helper, policy, D-Bus and systemd files, extension, schema, man page gone; no `deskpulse` group, daemon stopped. Settings (dconf), usage database and cache remain on purpose |
