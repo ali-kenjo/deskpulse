@@ -1,0 +1,115 @@
+/** Design tokens: the single place where spacing, radii, type and status colours are defined. */
+
+export interface Color {
+    r: number;
+    g: number;
+    b: number;
+    a: number;
+}
+
+export const SPACE = 8;
+export const RADIUS_CARD = 20;
+export const RADIUS_CHIP = 10;
+export const GRAPH_LINE = 1.5;
+export const TRANSITION_MS = 200;
+
+/** Default card sizes in logical pixels (before the global scale). */
+export const SIZE_PRESETS: Record<string, Record<string, {w: number; h: number}>> = {
+    cpu: {S: {w: 200, h: 120}, M: {w: 264, h: 168}, L: {w: 344, h: 232}},
+    ram: {S: {w: 200, h: 120}, M: {w: 264, h: 168}, L: {w: 344, h: 232}},
+    gpu: {S: {w: 200, h: 120}, M: {w: 264, h: 184}, L: {w: 344, h: 248}},
+    clock: {S: {w: 200, h: 96}, M: {w: 264, h: 136}, L: {w: 344, h: 184}},
+    visualizer: {S: {w: 200, h: 96}, M: {w: 328, h: 144}, L: {w: 360, h: 360}, W: {w: 560, h: 160}},
+    network: {S: {w: 200, h: 120}, M: {w: 264, h: 168}, L: {w: 344, h: 232}},
+};
+
+export const EXPANDED_SIZE: Record<string, {w: number; h: number}> = {
+    cpu: {w: 440, h: 560},
+    ram: {w: 440, h: 520},
+    gpu: {w: 440, h: 540},
+    clock: {w: 400, h: 520},
+    visualizer: {w: 400, h: 360},
+    network: {w: 440, h: 580},
+};
+
+export function rgba(c: Color, alpha?: number): string {
+    const a = alpha ?? c.a;
+    return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a.toFixed(3)})`;
+}
+
+export function hexToColor(hex: string): Color | null {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m || !m[1]) return null;
+    const n = parseInt(m[1], 16);
+    return {r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, a: 1};
+}
+
+export function mix(a: Color, b: Color, t: number): Color {
+    return {r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: a.a + (b.a - a.a) * t};
+}
+
+/** Relative luminance (sRGB, 0..1). */
+export function luminance(c: Color): number {
+    const f = (v: number) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+
+/** Rotate hue (degrees) of an sRGB colour while keeping saturation and lightness. */
+export function rotateHue(c: Color, deg: number): Color {
+    const max = Math.max(c.r, c.g, c.b);
+    const min = Math.min(c.r, c.g, c.b);
+    const l = (max + min) / 2;
+    const d = max - min;
+    let h = 0;
+    let s = 0;
+    if (d > 0) {
+        s = d / (1 - Math.abs(2 * l - 1));
+        if (max === c.r) h = ((c.g - c.b) / d) % 6;
+        else if (max === c.g) h = (c.b - c.r) / d + 2;
+        else h = (c.r - c.g) / d + 4;
+        h *= 60;
+    }
+    return hsl((h + deg + 360) % 360, s, l, c.a);
+}
+
+export function hsl(h: number, s: number, l: number, a = 1): Color {
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    if (h < 60) [r, g, b] = [c, x, 0];
+    else if (h < 120) [r, g, b] = [x, c, 0];
+    else if (h < 180) [r, g, b] = [0, c, x];
+    else if (h < 240) [r, g, b] = [0, x, c];
+    else if (h < 300) [r, g, b] = [x, 0, c];
+    else [r, g, b] = [c, 0, x];
+    return {r: r + m, g: g + m, b: b + m, a};
+}
+
+export function lighten(c: Color, amount: number): Color {
+    return mix(c, {r: 1, g: 1, b: 1, a: c.a}, amount);
+}
+
+export function darken(c: Color, amount: number): Color {
+    return mix(c, {r: 0, g: 0, b: 0, a: c.a}, amount);
+}
+
+/** Libadwaita accent colours (background tone) by GNOME accent-color name. */
+export const ACCENTS: Record<string, string> = {
+    blue: '#3584e4',
+    teal: '#2190a4',
+    green: '#3a944a',
+    yellow: '#c88800',
+    orange: '#ed5b00',
+    red: '#e62d42',
+    pink: '#d56199',
+    purple: '#9141ac',
+    slate: '#6f8396',
+};
+
+export const STATUS = {
+    dark: {warn: '#f5a524', crit: '#ff6b6b', ok: '#5bd68a'},
+    light: {warn: '#b76e00', crit: '#c01c28', ok: '#26a269'},
+};

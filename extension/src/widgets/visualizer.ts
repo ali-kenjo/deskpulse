@@ -1,0 +1,467 @@
+/** Sound visualizer: Pillars, Silk, Halo and Aurora, driven by the daemon's spectrum stream. */
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import St from 'gi://St';
+import type {AudioSpec, Json, Levels, SpectrumFrame} from '../daemonClient.js';
+import type {Ctx} from '../draw.js';
+import {clamp} from '../format.js';
+import {decodeScaled, rgbBytes} from '../imageUtil.js';
+import type {WidgetRecord} from '../settings.js';
+import {Aurora} from '../viz/aurora.js';
+import {BeatLimiter, ColorSource, medianCut, type ColorMode, type Design, type VizEnv, type VizInput} from '../viz/common.js';
+import {Halo} from '../viz/halo.js';
+import {Pillars, type PillarsVariant} from '../viz/pillars.js';
+import {Silk, type SilkVariant} from '../viz/silk.js';
+import {WidgetBase} from './base.js';
+import type {WidgetContext} from './context.js';
+import {hbox, lbl, vbox} from './kit.js';
+import {mediaControls, NowPlaying} from './nowplaying.js';
+
+export type DesignName = 'pillars' | 'silk' | 'halo' | 'aurora';
+
+const DESIGNS: DesignName[] = ['pillars', 'silk', 'halo', 'aurora'];
+
+export class VisualizerWidget extends WidgetBase {
+    private _design: Design;
+    private _name: DesignName;
+    private _colors = new ColorSource();
+    private _input: VizInput;
+    private _lastSoundAt = 0;
+    private _timeline: Clutter.Timeline | null = null;
+    private _running = false;
+    private _lastDraw = 0;
+    private _limiter = new BeatLimiter();
+    private _covered = false;
+    private _onBattery = false;
+    private _area!: St.DrawingArea;
+    private _haloBox: St.Widget | null = null;
+    private _cover: St.Widget | null = null;
+    private _media: Json = {present: false};
+    private _mediaTitle: St.Label | null = null;
+    private _mediaArtist: St.Label | null = null;
+    private _controlsUpdate: ((s: Json) => void) | null = null;
+    private _nowPlaying: NowPlaying | null = null;
+    private _artPath = '';
+    private _bandsKey = '';
+    private _canvasW = 300;
+    private _canvasH = 100;
+    private _clock = 0;
+    private _bass = 0;
+
+    constructor(ctx: WidgetContext, rec: WidgetRecord) {
+        super(ctx, rec);
+        const n = rec.opts['design'];
+        this._name = DESIGNS.includes(n as DesignName) ? (n as DesignName) : (ctx.prefs.str('audio-default-style') as DesignName);
+        if (!DESIGNS.includes(this._name)) this._name = 'pillars';
+        this._design = this.makeDesign(this._name);
+        this._input = {
+            bands: new Float32Array(256), right: new Float32Array(256),
+            bass: 0, lowMid: 0, highMid: 0, treble: 0, rms: 0, beat: 0, idleMix: 1, active: false, paused: false,
+        };
+    }
+
+    get title(): string {
+        return this.ctx._('Sound');
+    }
+
+    topics(): string[] {
+        return this.nowPlayingOn() ? ['media'] : [];
+    }
+
+    private nowPlayingOn(): boolean {
+        return this.ctx.prefs.bool('media-enabled') && (this._name === 'halo' || this.optBool('now-playing', true));
+    }
+
+    private makeDesign(n: DesignName): Design {
+        switch (n) {
+        case 'silk': {
+            const s = new Silk();
+            s.variant = this.optStr('variant', 'single') as SilkVariant;
+            return s;
+        }
+        case 'halo': {
+            const h = new Halo();
+            h.variant = this.optStr('variant', 'spokes') === 'ring' ? 'ring' : 'spokes';
+            return h;
+        }
+        case 'aurora':
+            return new Aurora();
+        default: {
+            const p = new Pillars();
+            p.variant = this.optStr('variant', 'rise') as PillarsVariant;
+            return p;
+        }
+        }
+    }
+
+    private get colorMode(): ColorMode {
+        const m = this.optStr('color-mode', this._name === 'halo' ? 'album' : 'accent');
+        return m === 'spectrum' || m === 'album' ? m : 'accent';
+    }
+
+    private get isEdgeStrip(): boolean {
+        return this._name === 'aurora' && this.optStr('variant', 'card') === 'edge';
+    }
+
+    private get stereo(): boolean {
+        return this._name === 'silk' && this.optStr('variant', 'single') === 'stereo';
+    }
+
+    private get fps(): number {
+        let f = this.optNum('fps', this.ctx.prefs.int('audio-fps')) >= 60 ? 60 : 30;
+        if (this._onBattery || !this.ctx.theme.animationsEnabled) f = 30;
+        return f;
+    }
+
+    protected override audioSpec(): AudioSpec {
+        const w = this._canvasW;
+        const h = this._canvasH;
+        return {
+            source: this.optStr('source', this.ctx.prefs.str('audio-source')) || 'default',
+            bands: clamp(this._design.bandCount(w, h), 4, 256),
+            fmin: this.optNum('fmin', 30),
+            fmax: this.optNum('fmax', 16000),
+            stereo: this.stereo,
+            fps: this.fps,
+            gain: this.optNum('sensitivity', this.ctx.prefs.dbl('audio-sensitivity')),
+        };
+    }
+
+    override build(): void {
+        super.build();
+        this.headerBox.visible = false;
+        this.body.style = `padding: ${this.isEdgeStrip ? 0 : 10}px; spacing: 4px;`;
+        if (this.isEdgeStrip) this.actor.set_style('background-color: transparent; border: none; box-shadow: none;');
+    }
+
+    // ------------------------------------------------------------ geometry
+
+    override applyGeometry(): void {
+        if (this.isEdgeStrip) {
+            const mon = this.ctx.monitorFor(this.record);
+            if (mon) {
+                const s = this.scale;
+                const wa = mon.workArea;
+                this.record.w = Math.round(wa.width / s);
+                this.record.h = this.record.h > 240 ? 120 : Math.max(80, this.record.h);
+                this.record.x = 0;
+                this.record.y = this.optStr('edge', 'bottom') === 'top' ? 0 : Math.round(wa.height - this.record.h * s);
+            }
+        }
+        super.applyGeometry();
+    }
+
+    protected buildCompact(box: St.BoxLayout): void {
+        const halo = this._name === 'halo';
+        if (!halo) {
+            this._area = this.makeArea(true);
+            box.add_child(this._area);
+            return;
+        }
+        const horizontal = this.record.w > this.record.h * 1.25;
+        const side = horizontal ? Math.max(96, this.record.h - 24) : clamp(this.record.h - 32 - 116, 110, this.record.w - 24);
+        const wrap = new St.Widget({layout_manager: new Clutter.FixedLayout(), width: side, height: side, x_align: horizontal ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
+        this._area = this.makeArea(false);
+        this._area.set_size(side, side);
+        this._cover = new St.Widget({style: 'border-radius: 999px;', reactive: false});
+        wrap.add_child(this._area);
+        wrap.add_child(this._cover);
+        this._haloBox = wrap;
+        this._canvasW = this._canvasH = side;
+        const text = vbox(2, {y_align: Clutter.ActorAlign.CENTER, x_align: horizontal ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER});
+        this._mediaTitle = lbl(this.ctx._('Nothing playing'), horizontal ? 'dp-mid' : 'dp-mid', {x_align: horizontal ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER});
+        this._mediaArtist = lbl('', 'dp-small dp-dim', {x_align: horizontal ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER});
+        text.add_child(this._mediaTitle);
+        text.add_child(this._mediaArtist);
+        const ctl = mediaControls(this.ctx, () => this._media);
+        this._controlsUpdate = ctl.update;
+        ctl.box.x_align = horizontal ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER;
+        if (horizontal) {
+            const row = hbox(12, {y_expand: true, y_align: Clutter.ActorAlign.CENTER});
+            row.add_child(wrap);
+            const col = vbox(6, {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+            col.add_child(text);
+            col.add_child(ctl.box);
+            row.add_child(col);
+            box.add_child(row);
+        } else {
+            const col = vbox(4, {y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
+            col.add_child(wrap);
+            col.add_child(text);
+            col.add_child(ctl.box);
+            box.add_child(col);
+        }
+    }
+
+    private makeArea(expand: boolean): St.DrawingArea {
+        const area = this.canvas(-1, (cr, w, h) => this.drawFrame(cr, w, h), expand);
+        area.y_expand = expand;
+        area.connect('notify::allocation', () => {
+            const box = area.get_allocation_box();
+            const w = Math.round(box.x2 - box.x1);
+            const h = Math.round(box.y2 - box.y1);
+            if (w > 8 && h > 8 && (Math.abs(w - this._canvasW) > 3 || Math.abs(h - this._canvasH) > 3)) {
+                this._canvasW = w;
+                this._canvasH = h;
+                this.updateBands();
+            }
+            this.positionCover();
+        });
+        return area;
+    }
+
+    protected buildDetail(box: St.BoxLayout): void {
+        this._nowPlaying = new NowPlaying(this.ctx, () => this.palette);
+        box.add_child(this._nowPlaying.box);
+    }
+
+    // ------------------------------------------------------------ data
+
+    override start(): void {
+        super.start();
+        this.applyColorMode();
+        if (this.nowPlayingOn()) void this.ctx.client.getMedia().then(s => this.onMedia(s)).catch(() => undefined);
+        this.updateBands();
+    }
+
+    private updateBands(): void {
+        const key = `${this._design.bandCount(this._canvasW, this._canvasH)}|${this.stereo}|${this.fps}|${this.optStr('source', '')}|${this.optNum('sensitivity', -1)}|${this.optNum('fmin', 30)}|${this.optNum('fmax', 16000)}`;
+        if (key !== this._bandsKey) {
+            this._bandsKey = key;
+            this.updateSubscription();
+        }
+    }
+
+    setOnBattery(b: boolean): void {
+        if (b !== this._onBattery) {
+            this._onBattery = b;
+            this._bandsKey = '';
+            this.updateBands();
+        }
+    }
+
+    setCovered(c: boolean): void {
+        if (c === this._covered) return;
+        this._covered = c;
+        if (c) this.stopLoop();
+        else if (this._input.active || this._input.idleMix < 1) this.startLoop();
+    }
+
+    onSnapshot(_d: Json): void {
+        // audio only
+    }
+
+    onSpectrum(id: string, f: SpectrumFrame): void {
+        if (!this.sub || this.sub.remoteId !== id) return;
+        const lv: Levels = f.levels;
+        const now = Date.now();
+        const inp = this._input;
+        const n = Math.min(f.bands.length, 256);
+        for (let i = 0; i < n; i++) inp.bands[i] = (f.bands[i] ?? 0) / 255;
+        const nr = Math.min(f.right.length, 256);
+        for (let i = 0; i < nr; i++) inp.right[i] = (f.right[i] ?? 0) / 255;
+        if (nr === 0) inp.right.set(inp.bands);
+        inp.bass = lv.bass;
+        inp.lowMid = lv.lowMid;
+        inp.highMid = lv.highMid;
+        inp.treble = lv.treble;
+        inp.rms = lv.rms;
+        inp.beat = lv.beat;
+        const silent = lv.silent > 0.5 || lv.idle > 0.5;
+        if (!silent) {
+            this._lastSoundAt = now;
+            inp.active = true;
+            inp.idleMix = 0; // respond instantly when sound comes back
+            if (!this._covered) this.startLoop();
+        } else if (lv.idle > 0.5) {
+            this._lastSoundAt = 0;
+        }
+    }
+
+    onMedia(s: Json): void {
+        if (!this.nowPlayingOn()) return;
+        this._media = s;
+        this._input.paused = !!s['present'] && s['status'] !== 'Playing';
+        const present = !!s['present'];
+        if (this._mediaTitle) this._mediaTitle.text = present ? String(s['title'] || s['identity'] || this.ctx._('Unknown title')) : this.ctx._('Nothing playing');
+        if (this._mediaArtist) this._mediaArtist.text = present ? String(s['artist'] ?? '') : '';
+        this._controlsUpdate?.(s);
+        this._nowPlaying?.update(s);
+        this._nowPlaying?.setActive(this.expanded && s['status'] === 'Playing');
+        const art = (s['art_path'] as string | null | undefined) ?? '';
+        if (art !== this._artPath) {
+            this._artPath = art;
+            void this.loadAlbum(art);
+        }
+        this.styleCover();
+        if (this._input.paused && !this._running && !this._covered) this.startLoop();
+    }
+
+    private async loadAlbum(path: string): Promise<void> {
+        if (!path) {
+            this._colors = Object.assign(new ColorSource(), {mode: this._colors.mode});
+            this.applyColorMode();
+            return;
+        }
+        const pb = await decodeScaled(path, 32, 32);
+        if (!pb || this._artPath !== path) return;
+        const cols = medianCut(rgbBytes(pb), 3);
+        if (cols.length) {
+            this._colors.setAlbum(cols);
+            this.startLoopIfNeeded();
+        }
+    }
+
+    private styleCover(): void {
+        const c = this._cover;
+        if (!c) return;
+        const art = this._artPath;
+        if (art) {
+            c.set_style(`border-radius: 999px; background-image: url("${Gio.File.new_for_path(art).get_uri()}"); background-size: cover;`);
+            c.destroy_all_children();
+        } else {
+            const a = this.palette.accentVivid;
+            c.set_style(`border-radius: 999px; background-color: rgb(${Math.round(a.r * 255)},${Math.round(a.g * 255)},${Math.round(a.b * 255)});`);
+            if (c.get_n_children() === 0) {
+                c.set_layout_manager(new Clutter.BinLayout());
+                c.add_child(new St.Icon({icon_name: 'audio-x-generic-symbolic', icon_size: 28, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER, x_expand: true, y_expand: true, style: 'color: white;'}));
+            }
+        }
+        c.opacity = this._input.paused || this._input.idleMix > 0.5 ? 184 : 255; // ≈ 72 % when paused
+    }
+
+    private positionCover(): void {
+        const c = this._cover;
+        if (!c) return;
+        const g = Halo.geometry(this._canvasW, this._canvasH);
+        const r = g.coverRadius;
+        c.set_size(r * 2, r * 2);
+        c.set_position(g.cx - r, g.cy - r);
+        c.set_pivot_point(0.5, 0.5);
+    }
+
+    private applyColorMode(): void {
+        this._colors.mode = this.colorMode;
+        this._colors.palette = this.palette;
+    }
+
+    // ------------------------------------------------------------ frame loop
+
+    private startLoopIfNeeded(): void {
+        if (!this._running && !this._covered) this.startLoop();
+        else this._area?.queue_repaint();
+    }
+
+    private startLoop(): void {
+        if (this._running || this._covered) return;
+        this._running = true;
+        this._lastDraw = 0;
+        this._timeline ??= this.makeTimeline();
+        this._timeline.start();
+    }
+
+    private makeTimeline(): Clutter.Timeline {
+        const tl = new Clutter.Timeline({actor: this.actor, duration: 1_000_000, repeat_count: -1});
+        tl.connect('new-frame', (_t, ms: number) => this.onFrame(ms));
+        return tl;
+    }
+
+    private stopLoop(): void {
+        this._running = false;
+        this._timeline?.stop();
+    }
+
+    private onFrame(ms: number): void {
+        const now = ms / 1000;
+        const minGap = 1 / this.fps - 0.002;
+        if (this._lastDraw && now - this._lastDraw < minGap && now >= this._lastDraw) return;
+        const dt = this._lastDraw ? clamp(now - this._lastDraw, 0.001, 0.1) : 0.016;
+        this._lastDraw = now;
+        this._clock += dt;
+        const inp = this._input;
+        const wall = Date.now();
+        // Idle: 2 s of silence, or paused playback, eases into the idle pose over ~600 ms.
+        const silentFor = wall - this._lastSoundAt;
+        const wantIdle = this._lastSoundAt === 0 || silentFor > 2000 || (inp.paused && silentFor > 400);
+        if (wantIdle) {
+            inp.idleMix = Math.min(1, inp.idleMix + dt / 0.6);
+            inp.active = inp.idleMix < 1;
+        }
+        inp.beat = this._limiter.update(this._clock, dt, inp.beat);
+        this._colors.advance(dt);
+        this._colors.palette = this.palette;
+        const env = this.env();
+        this._design.update(dt, inp, env);
+        if (this._design instanceof Halo) {
+            this._bass = this._design.breath;
+            const c = this._cover;
+            if (c) {
+                const s = 1 + 0.07 * this._bass;
+                c.set_scale(s, s);
+                c.opacity = inp.paused || inp.idleMix > 0.5 ? 184 : 255;
+            }
+        }
+        this._area.queue_repaint();
+        if (inp.idleMix >= 1 && !this._design.animating(inp) && !this._colors.hasAlbumFading()) {
+            // Settled in the idle pose: draw once more, then stop redrawing completely.
+            this._area.queue_repaint();
+            this.stopLoop();
+        }
+    }
+
+    private env(): VizEnv {
+        return {
+            palette: this.palette,
+            frosted: this.ctx.theme.frosted && !this.isEdgeStrip,
+            animations: this.ctx.theme.animationsEnabled,
+            colors: this._colors,
+            timeScale: clamp(this.optNum('smooth', 1), 0.6, 1.6),
+            time: this._clock,
+        };
+    }
+
+    private drawFrame(cr: Ctx, w: number, h: number): void {
+        this._colors.palette = this.palette;
+        this._colors.mode = this.colorMode;
+        this._design.draw(cr, w, h, this.env(), this._input);
+    }
+
+    // ------------------------------------------------------------ misc
+
+    protected override onExpandedChanged(): void {
+        const exp = this.expanded;
+        this._area.y_expand = !exp;
+        if (exp && !this._haloBox) this._area.height = this._name === 'aurora' ? 140 : 150;
+        else if (!this._haloBox) this._area.height = -1;
+        this._nowPlaying?.setActive(exp && this._media['status'] === 'Playing');
+        if (exp) this._nowPlaying?.update(this._media);
+        this._bandsKey = '';
+        this.updateBands();
+    }
+
+    override onOptionsChanged(): void {
+        this.applyColorMode();
+        this._bandsKey = '';
+        this.updateBands();
+        this.startLoopIfNeeded();
+    }
+
+    protected override refreshAll(): void {
+        this.applyColorMode();
+        this.styleCover();
+        this.positionCover();
+        this._area?.queue_repaint();
+    }
+
+    override pause(): void {
+        this.stopLoop();
+        super.pause();
+    }
+
+    override destroy(): void {
+        this.stopLoop();
+        this._timeline = null;
+        this._nowPlaying?.destroy();
+        super.destroy();
+    }
+}

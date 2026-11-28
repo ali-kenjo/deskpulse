@@ -1,0 +1,11 @@
+{
+  "uuid": "deskpulse@ali-kenjo.github.io",
+  "name": "Deskpulse",
+  "description": "Desktop widgets for GNOME: CPU, RAM, GPU, clock, sound visualizer and network. They sit on the wallpaper, behind all windows, on every workspace. Needs the deskpulsed backend (installed by the Deskpulse package).",
+  "shell-version": ["50"],
+  "url": "https://github.com/ali-kenjo/deskpulse",
+  "settings-schema": "org.gnome.shell.extensions.deskpulse",
+  "gettext-domain": "deskpulse",
+  "version-name": "0.1.0",
+  "session-modes": ["user", "unlock-dialog"]
+}

@@ -1,0 +1,6 @@
+{
+  "uuid": "devtools@deskpulse.local",
+  "name": "Deskpulse devtools",
+  "description": "Developer-only helper loaded by scripts/dev-shell.sh. Never packaged.",
+  "shell-version": ["50"]
+}

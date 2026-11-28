@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="deskpulse">
+  <enum id="org.gnome.shell.extensions.deskpulse.theme">
+    <value value="0" nick="frosted"/>
+    <value value="1" nick="native"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.deskpulse.pollmode">
+    <value value="0" nick="auto"/>
+    <value value="1" nick="normal"/>
+    <value value="2" nick="custom"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.deskpulse.clickaction">
+    <value value="0" nick="expand"/>
+    <value value="1" nick="none"/>
+  </enum>
+  <schema id="org.gnome.shell.extensions.deskpulse" path="/org/gnome/shell/extensions/deskpulse/">
+    <!-- General -->
+    <key name="theme" enum="org.gnome.shell.extensions.deskpulse.theme">
+      <default>'frosted'</default>
+      <summary>Widget theme</summary>
+      <description>Frosted Glass (see-through cards over a blurred wallpaper) or Native GNOME (solid libadwaita-style cards).</description>
+    </key>
+    <key name="accent-override" type="s">
+      <default>''</default>
+      <summary>Accent colour override</summary>
+      <description>A CSS colour such as #3584e4. Empty follows the GNOME accent colour.</description>
+    </key>
+    <key name="scale" type="i">
+      <range min="75" max="200"/>
+      <default>100</default>
+      <summary>Global scale in percent</summary>
+    </key>
+    <key name="opacity" type="i">
+      <range min="20" max="100"/>
+      <default>100</default>
+      <summary>Widget opacity in percent</summary>
+    </key>
+    <key name="blur-strength" type="i">
+      <range min="0" max="100"/>
+      <default>60</default>
+      <summary>Blur strength of the Frosted Glass theme</summary>
+    </key>
+    <key name="card-opacity" type="i">
+      <range min="10" max="95"/>
+      <default>38</default>
+      <summary>Frosted Glass card tint opacity in percent</summary>
+    </key>
+    <key name="temperature-unit" type="s">
+      <choices><choice value="c"/><choice value="f"/></choices>
+      <default>'c'</default>
+      <summary>Temperature unit</summary>
+    </key>
+    <key name="network-units" type="s">
+      <choices><choice value="bits"/><choice value="bytes"/></choices>
+      <default>'bytes'</default>
+      <summary>Network speed units</summary>
+    </key>
+    <key name="poll-mode" enum="org.gnome.shell.extensions.deskpulse.pollmode">
+      <default>'auto'</default>
+      <summary>Polling mode</summary>
+      <description>Normal polls every second; automatic slows down on battery; custom uses the interval below.</description>
+    </key>
+    <key name="poll-custom-ms" type="i">
+      <range min="250" max="60000"/>
+      <default>1000</default>
+      <summary>Custom polling interval (ms)</summary>
+    </key>
+    <key name="pause-while-locked" type="b">
+      <default>true</default>
+      <summary>Pause while locked</summary>
+    </key>
+
+    <!-- Layout -->
+    <key name="edit-shortcut" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;w']</default>
+      <summary>Shortcut that toggles edit mode</summary>
+    </key>
+    <key name="edit-mode" type="b">
+      <default>false</default>
+      <summary>Edit mode is on</summary>
+    </key>
+    <key name="grid-size" type="i">
+      <range min="4" max="32"/>
+      <default>8</default>
+      <summary>Snap grid size in pixels</summary>
+    </key>
+    <key name="click-action" enum="org.gnome.shell.extensions.deskpulse.clickaction">
+      <default>'expand'</default>
+      <summary>What a click does while locked</summary>
+    </key>
+    <key name="layout-json" type="s">
+      <default>''</default>
+      <summary>Saved layouts (JSON, one per monitor setup)</summary>
+    </key>
+    <key name="first-run-done" type="b">
+      <default>false</default>
+      <summary>The first-run layout and notification were shown</summary>
+    </key>
+    <key name="focus-widget" type="s">
+      <default>''</default>
+      <summary>Widget id whose settings page Settings should open</summary>
+    </key>
+
+    <!-- Audio -->
+    <key name="audio-default-style" type="s">
+      <choices><choice value="pillars"/><choice value="silk"/><choice value="halo"/><choice value="aurora"/></choices>
+      <default>'pillars'</default>
+      <summary>Default visualizer design for new widgets</summary>
+    </key>
+    <key name="audio-sensitivity" type="d">
+      <range min="0.0" max="8.0"/>
+      <default>0.0</default>
+      <summary>Default sensitivity (0 = automatic)</summary>
+    </key>
+    <key name="audio-fps" type="i">
+      <range min="30" max="60"/>
+      <default>60</default>
+      <summary>Default visualizer frame-rate cap</summary>
+    </key>
+    <key name="audio-source" type="s">
+      <default>'default'</default>
+      <summary>Default audio source (default, sink:NAME or input:NAME)</summary>
+    </key>
+    <key name="media-enabled" type="b">
+      <default>true</default>
+      <summary>Show now-playing information</summary>
+    </key>
+    <key name="fetch-remote-art" type="b">
+      <default>true</default>
+      <summary>Download album art from https URLs given by media players</summary>
+    </key>
+
+    <!-- Network -->
+    <key name="net-interface" type="s">
+      <default>'auto'</default>
+      <summary>Network interface (auto = default route)</summary>
+    </key>
+    <key name="ping-host" type="s">
+      <default>'1.1.1.1'</default>
+      <summary>Host used for the latency probe</summary>
+    </key>
+    <key name="public-ip" type="b">
+      <default>false</default>
+      <summary>Look up the public IP address</summary>
+      <description>Off by default. When on, a lookup service sees your public address.</description>
+    </key>
+    <key name="public-ip-url" type="s">
+      <default>'https://api.ipify.org'</default>
+      <summary>Public IP lookup service</summary>
+    </key>
+    <key name="usage-enabled" type="b">
+      <default>true</default>
+      <summary>Keep daily and monthly data usage totals</summary>
+    </key>
+    <key name="usage-cycle-day" type="i">
+      <range min="1" max="28"/>
+      <default>1</default>
+      <summary>First day of the monthly usage cycle</summary>
+    </key>
+
+    <!-- Alerts (JSON per rule, see daemon) -->
+    <key name="alerts-enabled" type="b">
+      <default>true</default>
+      <summary>Show alert notifications</summary>
+    </key>
+    <key name="alert-rules-json" type="s">
+      <default>''</default>
+      <summary>Alert rules (JSON); empty uses the defaults</summary>
+    </key>
+
+    <!-- Privacy -->
+    <key name="privacy-mode" type="b">
+      <default>false</default>
+      <summary>Hide serial numbers, MAC addresses and IP addresses</summary>
+    </key>
+  </schema>
+</schemalist>

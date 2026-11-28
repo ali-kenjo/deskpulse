@@ -1,0 +1,22 @@
+[Unit]
+Description=Deskpulse backend daemon (system readings for the desktop widgets)
+Documentation=https://github.com/ali-kenjo/deskpulse
+After=dbus.socket
+
+[Service]
+Type=dbus
+BusName=io.github.ali_kenjo.Deskpulse1
+ExecStart=@BINDIR@/deskpulsed
+Restart=on-failure
+RestartSec=2
+# The daemon is idle (no timers, no wakeups) when no widget is subscribed.
+# Note: no NoNewPrivileges, because the optional features run pkexec.
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/deskpulse %h/.cache/deskpulse
+PrivateTmp=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+[Install]
+Alias=dbus-io.github.ali_kenjo.Deskpulse1.service

@@ -1,0 +1,56 @@
+#!/bin/bash
+# Run a throw-away nested GNOME Shell (own session bus, own settings) with Deskpulse enabled.
+#   scripts/dev-shell.sh            nested window (needs /usr/libexec/mutter-devkit from mutter-dev-bin)
+#   HEADLESS=1 scripts/dev-shell.sh headless virtual monitor (no window; used by the tests)
+#   MOCK=1 scripts/dev-shell.sh     daemon serves synthetic data
+#   DEVTOOLS=1 …                    also load the dev-only screenshot extension
+#   SCRIPT=file.sh …                run a script inside the session instead of waiting
+# Nothing here touches your real session: settings use the keyfile backend in a temp directory.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+DEV=${DEV:-${XDG_RUNTIME_DIR:-/tmp}/deskpulse-dev}
+UUID=deskpulse@ali-kenjo.github.io
+rm -rf "$DEV"; mkdir -p "$DEV"/{data,config,cache,state}
+mkdir -p "$DEV/data/gnome-shell/extensions/$UUID"
+cp -r "$ROOT"/extension/build/. "$DEV/data/gnome-shell/extensions/$UUID/"
+cp "$ROOT/extension/metadata.json" "$ROOT/extension/stylesheet.css" "$DEV/data/gnome-shell/extensions/$UUID/"
+mkdir -p "$DEV/data/gnome-shell/extensions/$UUID/schemas"
+cp "$ROOT"/extension/schemas/* "$DEV/data/gnome-shell/extensions/$UUID/schemas/"
+if [ "${DEVTOOLS:-0}" = 1 ]; then
+  mkdir -p "$DEV/data/gnome-shell/extensions/devtools@deskpulse.local"
+  cp "$ROOT"/scripts/devtools/* "$DEV/data/gnome-shell/extensions/devtools@deskpulse.local/"
+fi
+export XDG_DATA_HOME=$DEV/data XDG_CONFIG_HOME=$DEV/config XDG_CACHE_HOME=$DEV/cache XDG_STATE_HOME=$DEV/state
+export GSETTINGS_BACKEND=keyfile
+export DESKPULSE_DEV=1
+export DESKPULSE_DEV_DIR=$DEV
+DAEMON=${DAEMON:-$ROOT/daemon/target/${PROFILE:-release}/deskpulsed}
+SHELL_ARGS=(--wayland)
+if [ "${HEADLESS:-0}" = 1 ]; then SHELL_ARGS=(--headless --wayland --no-x11 --virtual-monitor "${MONITOR:-1600x1000}"); else SHELL_ARGS=(--devkit --wayland); fi
+inner() {
+  EXT="['$UUID'"
+  [ "${DEVTOOLS:-0}" = 1 ] && EXT="$EXT, 'devtools@deskpulse.local'"
+  EXT="$EXT]"
+  gsettings set org.gnome.shell enabled-extensions "$EXT"
+  gsettings set org.gnome.shell disable-user-extensions false
+  gsettings set org.gnome.desktop.interface color-scheme "${SCHEME:-prefer-dark}"
+  [ -n "${WALLPAPER:-}" ] && gsettings set org.gnome.desktop.background picture-uri "file://$WALLPAPER" && gsettings set org.gnome.desktop.background picture-uri-dark "file://$WALLPAPER"
+  # Make the daemon's per-user paths private too.
+  if [ "${MOCK:-0}" = 1 ]; then "$DAEMON" --mock -v 2>"$DEV/daemon.log" & else "$DAEMON" -v 2>"$DEV/daemon.log" & fi
+  DPID=$!
+  sleep 0.5
+  gnome-shell "${SHELL_ARGS[@]}" >"$DEV/shell.log" 2>&1 &
+  SPID=$!
+  if [ -n "${SCRIPT:-}" ]; then
+    sleep "${BOOT_WAIT:-6}"
+    bash "$SCRIPT" || true
+    kill $SPID $DPID 2>/dev/null || true
+  else
+    wait $SPID || true
+    kill $DPID 2>/dev/null || true
+  fi
+}
+export -f inner
+export UUID DEV DAEMON ROOT
+export SHELL_ARGS_STR="${SHELL_ARGS[*]}"
+exec dbus-run-session -- bash -c 'SHELL_ARGS=($SHELL_ARGS_STR); '"$(declare -f inner)"'; inner'

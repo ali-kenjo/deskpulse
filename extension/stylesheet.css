@@ -1,0 +1,73 @@
+/* Deskpulse. Text colours follow the card's measured brightness (dp-light = light text). */
+.dp-card { color: rgba(255,255,255,0.96); }
+.dp-card.dp-dark { color: rgba(18,18,23,0.9); }
+
+.dp-title { font-size: 8pt; font-weight: 700; letter-spacing: 0.7px; }
+.dp-light .dp-title, .dp-light .dp-dim { color: rgba(255,255,255,0.66); }
+.dp-dark .dp-title, .dp-dark .dp-dim { color: rgba(18,18,23,0.62); }
+.dp-light .dp-faint { color: rgba(255,255,255,0.42); }
+.dp-dark .dp-faint { color: rgba(18,18,23,0.4); }
+
+.dp-num { font-feature-settings: "tnum"; }
+.dp-big { font-size: 26pt; font-weight: 700; font-feature-settings: "tnum"; }
+.dp-big-s { font-size: 19pt; font-weight: 700; font-feature-settings: "tnum"; }
+.dp-mid { font-size: 13pt; font-weight: 600; font-feature-settings: "tnum"; }
+.dp-unit { font-size: 10pt; font-weight: 600; }
+.dp-small { font-size: 9pt; font-feature-settings: "tnum"; }
+.dp-tiny { font-size: 8pt; font-feature-settings: "tnum"; }
+.dp-heading { font-size: 8pt; font-weight: 700; letter-spacing: 0.7px; padding-top: 12px; padding-bottom: 4px; }
+.dp-light .dp-heading { color: rgba(255,255,255,0.55); }
+.dp-dark .dp-heading { color: rgba(18,18,23,0.55); }
+
+.dp-light .dp-warn { color: #f5a524; }
+.dp-dark .dp-warn { color: #b76e00; }
+.dp-light .dp-crit { color: #ff6b6b; }
+.dp-dark .dp-crit { color: #c01c28; }
+
+.dp-chip { border-radius: 10px; padding: 1px 8px; font-size: 8pt; font-weight: 700; }
+.dp-light .dp-chip { background-color: rgba(255,255,255,0.14); color: rgba(255,255,255,0.9); }
+.dp-dark .dp-chip { background-color: rgba(18,18,23,0.1); color: rgba(18,18,23,0.8); }
+.dp-light .dp-chip.dp-chip-warn { background-color: rgba(245,165,36,0.28); color: #ffd28a; }
+.dp-dark .dp-chip.dp-chip-warn { background-color: rgba(183,110,0,0.18); color: #8a5300; }
+.dp-light .dp-chip.dp-chip-crit { background-color: rgba(255,107,107,0.28); color: #ffb3b3; }
+.dp-dark .dp-chip.dp-chip-crit { background-color: rgba(192,28,40,0.16); color: #a3131f; }
+.dp-light .dp-chip.dp-chip-good { background-color: rgba(91,214,138,0.24); color: #aef0c7; }
+.dp-dark .dp-chip.dp-chip-good { background-color: rgba(38,162,105,0.16); color: #176b44; }
+
+.dp-button { border-radius: 99px; padding: 6px 14px; font-weight: 600; font-size: 9pt; }
+.dp-light .dp-button { background-color: rgba(255,255,255,0.14); color: rgba(255,255,255,0.95); }
+.dp-light .dp-button:hover { background-color: rgba(255,255,255,0.24); }
+.dp-light .dp-button:active { background-color: rgba(255,255,255,0.32); }
+.dp-dark .dp-button { background-color: rgba(18,18,23,0.1); color: rgba(18,18,23,0.9); }
+.dp-dark .dp-button:hover { background-color: rgba(18,18,23,0.18); }
+.dp-dark .dp-button:active { background-color: rgba(18,18,23,0.26); }
+
+.dp-icon-button { border-radius: 99px; min-width: 44px; min-height: 44px; }
+.dp-light .dp-icon-button { background-color: rgba(255,255,255,0.12); color: white; }
+.dp-light .dp-icon-button:hover { background-color: rgba(255,255,255,0.22); }
+.dp-dark .dp-icon-button { background-color: rgba(18,18,23,0.08); color: rgba(18,18,23,0.9); }
+.dp-dark .dp-icon-button:hover { background-color: rgba(18,18,23,0.16); }
+
+.dp-tab { border-radius: 99px; padding: 3px 12px; font-size: 8pt; font-weight: 700; }
+.dp-light .dp-tab { color: rgba(255,255,255,0.7); }
+.dp-dark .dp-tab { color: rgba(18,18,23,0.65); }
+.dp-light .dp-tab.dp-tab-on { background-color: rgba(255,255,255,0.2); color: white; }
+.dp-dark .dp-tab.dp-tab-on { background-color: rgba(18,18,23,0.14); color: rgba(18,18,23,0.95); }
+
+.dp-sep { height: 1px; }
+.dp-light .dp-sep { background-color: rgba(255,255,255,0.12); }
+.dp-dark .dp-sep { background-color: rgba(18,18,23,0.1); }
+
+/* Edit mode */
+.dp-edit-outline { border: 2px solid rgba(120,174,237,0.9); border-radius: 20px; background-color: rgba(120,174,237,0.08); }
+.dp-edit-button { border-radius: 99px; min-width: 28px; min-height: 28px; background-color: rgba(30,30,36,0.9); color: white; border: 1px solid rgba(255,255,255,0.25); }
+.dp-edit-button:hover { background-color: rgba(60,60,70,0.95); }
+.dp-edit-button.dp-edit-danger:hover { background-color: rgba(224,27,36,0.9); }
+.dp-edit-handle { border-radius: 99px; min-width: 22px; min-height: 22px; background-color: rgba(120,174,237,0.95); border: 2px solid white; }
+.dp-guide { background-color: rgba(120,174,237,0.9); }
+.dp-palette { border-radius: 20px; padding: 10px 12px; spacing: 6px; background-color: rgba(30,30,36,0.94); border: 1px solid rgba(255,255,255,0.18); box-shadow: 0 10px 34px rgba(0,0,0,0.5); color: white; }
+.dp-palette .dp-button { background-color: rgba(255,255,255,0.12); color: white; }
+.dp-palette .dp-button:hover { background-color: rgba(255,255,255,0.22); }
+.dp-palette .dp-button.dp-primary { background-color: #3584e4; }
+.dp-palette .dp-button.dp-primary:hover { background-color: #478ee6; }
+.dp-palette-title { font-weight: 700; font-size: 9pt; color: rgba(255,255,255,0.7); padding-right: 6px; }
