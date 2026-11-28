@@ -138,12 +138,12 @@ pub fn friendly_gpu_name(vendor: Vendor, raw_vendor: &str, raw: &str) -> String 
 
 fn pci_name(root: &Root, g: &PciGpu) -> String {
     for p in ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids"] {
-        if let Ok(text) = std::fs::read_to_string(p)
+        // Read through the root so fixtures carry their own pci.ids and never see the host's.
+        if let Some(text) = root.read(p)
             && let Some((v, d)) = pci_ids_lookup(&text, g.vendor_id, g.device_id) {
                 return friendly_gpu_name(g.vendor, &v, &d);
             }
     }
-    let _ = root;
     format!("{} GPU {:04x}:{:04x}", g.vendor.as_str(), g.vendor_id, g.device_id)
 }
 

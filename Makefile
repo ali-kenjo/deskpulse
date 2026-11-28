@@ -44,7 +44,7 @@ test: daemon-test extension
 daemon-test:
 	cd daemon && cargo test
 	# The integration tests need a private session bus.
-	cd daemon && dbus-run-session -- env DESKPULSE_PRIVATE_BUS=1 cargo test --test api -- --test-threads=1
+	cd daemon && dbus-run-session --config-file=tests/dbus/session.conf -- env DESKPULSE_PRIVATE_BUS=1 cargo test --test api -- --test-threads=1
 
 lint: extension
 	cd daemon && cargo clippy --all-targets -- -D warnings

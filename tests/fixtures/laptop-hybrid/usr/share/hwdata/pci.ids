@@ -1,0 +1,5 @@
+# Trimmed from pci.ids for the laptop-hybrid fixture
+10de  NVIDIA Corporation
+	2191  TU116M [GeForce GTX 1660 Ti Mobile]
+8086  Intel Corporation
+	9bc4  CometLake-H GT2 [UHD Graphics]
