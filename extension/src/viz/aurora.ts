@@ -41,7 +41,7 @@ export class Aurora implements Design {
         const baseY = [0.8, 0.6, 0.42, 0.26];
         // One quad per column with its own soft vertical gradient: cheap, and the four stacked strokes of
         // the design collapse into the triangle profile they add up to.
-        const steps = clamp(Math.floor(w / 4), 40, 160);
+        const steps = clamp(Math.floor(w / 8), 30, 110);
         cr.setAntialias(Cairo.Antialias.NONE); // pixel-aligned columns tile without seams; their soft edges are transparent anyway
         for (let k = 0; k < 4; k++) {
             const lvl = clamp(this._lvl[k] ?? 0, 0, 1);

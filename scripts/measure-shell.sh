@@ -40,9 +40,11 @@ if [ -n "${PROBE_FLOOR:-}" ]; then
   measure "pillars L, empty draw (floor)"
   exit 0
 fi
+if [ -z "${ONLY_AURORA:-}" ]; then
 set_viz pillars rise 360 360;   measure "pillars L"
 set_viz silk single 360 360;    measure "silk L"
 set_viz halo spokes 360 360;    measure "halo L"
+fi
 set_viz aurora card 360 360;    measure "aurora L"
 set_viz aurora edge 1600 120;   measure "aurora edge strip, full monitor width"
 INNER_EOF

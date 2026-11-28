@@ -415,6 +415,7 @@ fn start_stream(
     let mut props = properties! {
         *pw::keys::MEDIA_TYPE => "Audio",
         *pw::keys::MEDIA_CATEGORY => "Capture",
+        *pw::keys::MEDIA_CLASS => "Stream/Input/Audio/Internal",
         *pw::keys::MEDIA_ROLE => "Music",
         *pw::keys::APP_NAME => "Deskpulse",
         *pw::keys::NODE_NAME => "deskpulse-visualizer",

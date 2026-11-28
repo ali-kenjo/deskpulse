@@ -17,12 +17,18 @@ Decisions taken while building, with the reason. Newest at the bottom of each gr
 5. **Power state first.** For every GPU the daemon reads `power/runtime_status` before anything else. A GPU that is
    not `active` is reported as *Sleeping, power saving* and neither NVML nor sysfs readings touch it. While the GPU
    is awake and idle, NVML is polled at most every 12 s, because every NVML call resets the kernel's autosuspend
-   timer and would otherwise keep the card awake forever. If a display is attached to the GPU, or PRIME is set to
-   `nvidia`, the card cannot sleep anyway and the handle stays open with the normal cadence.
+   timer and would otherwise keep the card awake forever. NVML also costs ~21 MB of resident memory and ~10 ms per
+   init, so: busy GPU (or open detail view) = persistent handle and a reading every tick; idle GPU = transient handle
+   and a reading every ~8 s (a GPU that drives a display or runs PRIME `nvidia` cannot sleep, so it skips the
+   12 s sleep back-off). Expensive queries run only for the detail view.
 6. **PipeWire capture uses passive links** (`node.passive`), runs only while the chosen sink is `running`, is dropped
    after 1.5 s of a non-running sink and after 2 s of digital silence, and is probed for 350 ms every 4 s while the
    sink still reports `running` but only carries silence. Measured with a null sink: the sink goes idle and then
    suspended on its own after playback stops, so the capture never keeps hardware awake.
+   **Microphone indicator:** a normal capture stream of a sink monitor shows up in GNOME's volume code as an
+   application recording, which lights the microphone indicator. Giving output-monitor streams
+   `media.class = Stream/Input/Audio/Internal` hides them from PulseAudio clients (checked: the shell then sees no source
+   outputs) while capture keeps working. Real microphone sources keep the normal class on purpose.
 7. **Desktop layer** is one `Clutter.Actor` inside `global.window_group`, restacked directly above DING's desktop
    window (found by title `Desktop Icons N` / `@!…` or app id `com.rastersoft.ding`), or above the wallpaper group
    when DING is off. It is re-checked on `restacked`, on map/destroy and 150 ms later, because mutter re-sorts its
@@ -39,7 +45,9 @@ Decisions taken while building, with the reason. Newest at the bottom of each gr
     expanded widget takes a modal grab (`Main.pushModal`) like a popup menu and releases it on collapse.
 11. **Edit mode controls** are chrome inside each card (outline, gear, remove, resize handle) plus a palette panel;
     drag uses a pointer grab on the card. Layouts are stored in GSettings (`layout-json`), keyed by monitor setup.
-12. **Resizing rebuilds the widget** after the drag so its content adapts (graphs appear, layouts switch).
+12. **Soft visualizer designs are rasterised at lower density** (Silk 1/2, Aurora 1/3 per axis) into a small image surface
+    and scaled up on paint. Pillars and Halo stay at full density because their edges are crisp.
+12b. **Resizing rebuilds the widget** after the drag so its content adapts (graphs appear, layouts switch).
 13. **No `NoNewPrivileges` in the systemd unit**, because the optional setup runs `pkexec` (setuid).
 14. **Packaging** uses `dpkg-deb` on a staged tree. A debhelper build would need vendored crates for no benefit.
 15. **Session modes** include `unlock-dialog` so "pause while locked" is a real option: the widgets unsubscribe on

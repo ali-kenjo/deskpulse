@@ -198,7 +198,8 @@ export class VisualizerWidget extends WidgetBase {
 
     /** Soft designs are rasterised at half density and scaled up when painted: a quarter of the pixels to fill. */
     private get ratio(): number {
-        return this._name === 'silk' || this._name === 'aurora' ? 2 : 1;
+        if (this._name === 'aurora') return 3; // soft ribbons: a ninth of the pixels is invisible to the eye
+        return this._name === 'silk' ? 2 : 1;
     }
 
     private makeArea(expand: boolean): St.DrawingArea {

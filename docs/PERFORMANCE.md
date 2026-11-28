@@ -1,0 +1,53 @@
+# Performance and power
+
+Measured on the author's laptop (i5-10300H, GTX 1660 Ti Max-Q + UHD 630, 16 GB, Ubuntu 26.04.1, GNOME Shell 50.1),
+60-second windows with `pidstat`. Scripts: `scripts/measure-daemon.sh`, `scripts/measure-shell.sh`.
+
+## Budgets (SPEC §9)
+
+| Budget | Result | Status |
+|---|---|---|
+| **No audio**, six widgets, 1 s polling: daemon ≤ 0.5 % of one core | **0.42 %** (0.08 user + 0.34 system) over 90 s | met |
+| Same: daemon ≤ 25 MB RSS | **16.6 MB** average; 11 MB without the NVIDIA driver. NVML itself costs ~21 MB while initialised, so the handle is open only while the GPU is busy or its detail view is open (peak 33 MB during a poll) | met (average), see note |
+| **Visualizer at 60 fps** (48 stereo bands): daemon ≤ 3 % of one core | **0.67 %** (0.95 % in the nested run) | met |
+| Visualizer: gnome-shell gains ≤ 3 % CPU, no dropped frames | **not verified on real hardware yet**. Numbers below are from a headless, software-rendered nested shell (llvmpipe), which is an upper bound for compositing. See below | open |
+| On battery: polling slows, visualizer capped at 30 fps | implemented (`poll_mode = auto`, battery factor in `Config::effective_interval_ms`; `fps` capped to 30 on battery and when animations are off); verified by unit tests, not yet on battery | open |
+| Locked or blanked screen: no wakeups from the extension, daemon idle | implemented (widgets unsubscribe, daemon has no timers when nobody listens; integration test `the_daemon_goes_idle_when_its_only_subscriber_leaves`). Wakeup counts with `powertop` not measured yet | open |
+| dGPU stays `suspended` for 10 minutes | **not measurable on this machine right now**: an HDMI monitor is connected to the NVIDIA output, so the card is always `active`. To be done in the acceptance run with the monitor unplugged | open |
+
+## What was done to get there
+
+* **NVML is expensive** on laptop GPUs (`throttle_reasons` alone takes ~30 ms, `power_usage` ~7 ms). The compact view
+  needs only utilisation, temperature, VRAM, clock and P-state; everything else (encoder, decoder, throttle reasons,
+  power, fan, PCIe, processes) is queried only while the detail view is open, and limits that never change are cached
+  for a minute. An idle GPU is polled every ~8 s with a transient handle; a busy one every tick with a persistent handle.
+  Before: 5.0 % of a core. After: 0.42 %.
+* NetworkManager properties are fetched with one `GetAll` per object instead of one call per property (about half the
+  round trips) and refreshed every 10 s (4 s while the details are open).
+* Visualizer drawing: no per-frame group surfaces or wide strokes; Silk and Aurora are rasterised at half and one third
+  density and scaled up when painted; glows are flat translucent copies.
+
+## Visualizer in a nested shell (software rendering, upper bound)
+
+Percent of one core over 20 s, size L (360 × 360), real daemon, 60 fps, a tone played into a silent PipeWire null sink.
+The empty-draw floor (card painting, surface upload and compositing by llvmpipe) is **8.3 %** of that.
+
+| Design | gnome-shell | deskpulsed |
+|---|---|---|
+| Pillars (Rise) | 14.7 % | 1.0 % |
+| Silk | 19.8 % | 1.1 % |
+| Halo (Spokes) | 9.9 % | 1.0 % |
+| Aurora (card) | 23.3 % | 1.1 % |
+| Aurora edge strip, 1600 px wide | 24.3 % | 0.9 % |
+
+With a real GPU the compositing part is far cheaper; the Cairo part (the numbers above minus the floor) is the same and
+is what is left to improve if the 3 % budget is missed on the real desktop. The acceptance run will measure it.
+
+## Audio and the sink
+
+* Output monitoring uses a **passive** capture stream and only runs while the sink is `running`. Verified with a
+  PipeWire null sink: sink `running` during playback, `idle` after, `suspended` ~7 s later; the capture node is gone
+  1.5 s after the sink stops, so it never keeps the sink or the hardware awake.
+* The capture stream has `media.class = Stream/Input/Audio/Internal`. With the normal class, GNOME's volume code lists
+  the stream as an application recording and the **microphone indicator lights up**; with the internal class it does
+  not (checked with `scripts/check-mic-indicator.sh`). Real microphone sources still use the normal class.
