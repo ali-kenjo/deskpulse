@@ -81,12 +81,22 @@ export class Pillars implements Design {
                 setColor(cr, tip, 0.13);
                 cr.fill();
             }
-            const g = new Cairo.LinearGradient(0, baseline, 0, baseline - barH);
-            g.addColorStopRGBA(0, base.r, base.g, base.b, base.a);
-            g.addColorStopRGBA(1, tip.r, tip.g, tip.b, tip.a);
+            // Base colour plus a lighter tip: two flat fills (gradient fills are several times slower in Cairo).
             shape(0);
-            cr.setSource(g);
+            setColor(cr, base);
             cr.fill();
+            const tipH = Math.min(barH, Math.max(bw, barH * 0.4));
+            if (this.variant === 'mirror') {
+                capsule(cr, x, baseline - barH, bw, tipH);
+                setColor(cr, tip, 0.6);
+                cr.fill();
+                capsule(cr, x, baseline + barH - tipH, bw, tipH);
+                cr.fill();
+            } else {
+                capsule(cr, x, baseline - barH, bw, tipH);
+                setColor(cr, tip, 0.6);
+                cr.fill();
+            }
             // peak caps
             if (capLvl * usableH > barH + 1) {
                 setColor(cr, tip, 0.9);

@@ -2,6 +2,7 @@
 import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import St from 'gi://St';
 import type {AudioSpec, Json, Levels, SpectrumFrame} from '../daemonClient.js';
 import type {Ctx} from '../draw.js';
@@ -50,6 +51,8 @@ export class VisualizerWidget extends WidgetBase {
     private _canvasH = 100;
     private _clock = 0;
     private _bass = 0;
+    private _drawMsEma = 0;
+    private _guardCap = false;
 
     constructor(ctx: WidgetContext, rec: WidgetRecord) {
         super(ctx, rec);
@@ -112,7 +115,8 @@ export class VisualizerWidget extends WidgetBase {
 
     private get fps(): number {
         let f = this.optNum('fps', this.ctx.prefs.int('audio-fps')) >= 60 ? 60 : 30;
-        if (this._onBattery || !this.ctx.theme.animationsEnabled) f = 30;
+        // Battery, animations off, or a frame that takes too long to draw on this machine: 30 fps.
+        if (this._onBattery || !this.ctx.theme.animationsEnabled || this._guardCap) f = 30;
         return f;
     }
 
@@ -432,6 +436,19 @@ export class VisualizerWidget extends WidgetBase {
     }
 
     private drawFrame(cr: Ctx, w: number, h: number): void {
+        const t0 = GLib.get_monotonic_time();
+        this.drawFrameInner(cr, w, h);
+        // Budget guard: when drawing averages over 5 ms, fall back to 30 fps (and tell the daemon).
+        const ms = (GLib.get_monotonic_time() - t0) / 1000;
+        this._drawMsEma = this._drawMsEma === 0 ? ms : this._drawMsEma * 0.95 + ms * 0.05;
+        if (!this._guardCap && this._drawMsEma > 5) {
+            this._guardCap = true;
+            this._bandsKey = '';
+            this.updateBands();
+        }
+    }
+
+    private drawFrameInner(cr: Ctx, w: number, h: number): void {
         this._colors.palette = this.palette;
         this._colors.mode = this.colorMode;
         const r = this.ratio;
