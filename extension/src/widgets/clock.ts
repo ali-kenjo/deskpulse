@@ -198,7 +198,7 @@ export class ClockWidget extends WidgetBase {
         const hdr = hbox(0);
         for (let i = 0; i < 7; i++) {
             const d = new Date(2023, 0, 1 + ((ws + i) % 7)); // 2023-01-01 is a Sunday
-            hdr.add_child(lbl(dayNames.format(d), 'dp-tiny dp-dim', {x_expand: true, x_align: Clutter.ActorAlign.CENTER, style: 'min-width: 34px;'}));
+            hdr.add_child(lbl(dayNames.format(d), 'dp-tiny dp-dim', {x_expand: true, x_align: Clutter.ActorAlign.FILL, style: 'width: 34px; text-align: center;'}));
         }
         this._grid.add_child(hdr);
         const dow = first.get_day_of_week() % 7; // GLib: 1 = Monday … 7 = Sunday → 0 = Sunday
@@ -214,8 +214,8 @@ export class ClockWidget extends WidgetBase {
                 const isToday = inMonth && today.get_year() === this._viewYear && today.get_month() === this._viewMonth && today.get_day_of_month() === day;
                 const l = lbl(inMonth ? String(day) : '', 'dp-small dp-num', {
                     x_expand: true,
-                    x_align: Clutter.ActorAlign.CENTER,
-                    style: `min-width: 28px; min-height: 28px; text-align: center; border-radius: 99px;${isToday ? ` background-color: ${rgba(accent)}; color: ${this.palette.dark ? 'rgba(10,10,14,0.95)' : 'white'}; font-weight: 700;` : ''}`,
+                    x_align: Clutter.ActorAlign.FILL,
+                    style: `width: 34px; min-height: 28px; text-align: center; border-radius: 99px;${isToday ? ` background-color: ${rgba(accent)}; color: ${this.palette.dark ? 'rgba(10,10,14,0.95)' : 'white'}; font-weight: 700;` : ''}`,
                 });
                 row.add_child(l);
             }

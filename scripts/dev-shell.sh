@@ -4,6 +4,7 @@
 #   HEADLESS=1 scripts/dev-shell.sh headless virtual monitor (no window; used by the tests)
 #   MOCK=1 scripts/dev-shell.sh     daemon serves synthetic data
 #   DEVTOOLS=1 …                    also load the dev-only screenshot extension
+#   EXTRA_EXTENSIONS="a@b c@d" …    enable more extensions (for example ding@rastersoft.com)
 #   SCRIPT=file.sh …                run a script inside the session instead of waiting
 # Nothing here touches your real session: settings use the keyfile backend in a temp directory.
 set -euo pipefail
@@ -20,6 +21,8 @@ if [ "${DEVTOOLS:-0}" = 1 ]; then
   mkdir -p "$DEV/data/gnome-shell/extensions/devtools@deskpulse.local"
   cp "$ROOT"/scripts/devtools/* "$DEV/data/gnome-shell/extensions/devtools@deskpulse.local/"
 fi
+mkdir -p "$DEV/Desktop" && touch "$DEV/Desktop/example.txt" "$DEV/Desktop/notes.md"
+printf 'XDG_DESKTOP_DIR="%s/Desktop"\n' "$DEV" > "$DEV/config/user-dirs.dirs"
 export XDG_DATA_HOME=$DEV/data XDG_CONFIG_HOME=$DEV/config XDG_CACHE_HOME=$DEV/cache XDG_STATE_HOME=$DEV/state
 export GSETTINGS_BACKEND=keyfile
 export DESKPULSE_DEV=1
@@ -30,6 +33,8 @@ if [ "${HEADLESS:-0}" = 1 ]; then SHELL_ARGS=(--headless --wayland --no-x11 --vi
 inner() {
   EXT="['$UUID'"
   [ "${DEVTOOLS:-0}" = 1 ] && EXT="$EXT, 'devtools@deskpulse.local'"
+  # EXTRA_EXTENSIONS="ding@rastersoft.com ubuntu-dock@ubuntu.com" tests alongside other extensions.
+  for e in ${EXTRA_EXTENSIONS:-}; do EXT="$EXT, '$e'"; done
   EXT="$EXT]"
   gsettings set org.gnome.shell enabled-extensions "$EXT"
   gsettings set org.gnome.shell disable-user-extensions false

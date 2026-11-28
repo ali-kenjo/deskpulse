@@ -80,6 +80,11 @@ export function stageSize(): {width: number; height: number} {
     return {width: global.stage.width, height: global.stage.height};
 }
 
+/** Window actors of the window group (global.get_window_actors() can be empty on some compositor states). */
+export function windowActors(): Meta.WindowActor[] {
+    return global.window_group.get_children().filter((c): c is Meta.WindowActor => c instanceof Meta.WindowActor);
+}
+
 function isDingWindow(w: Meta.Window): boolean {
     const title = w.get_title() ?? '';
     return (
@@ -97,8 +102,10 @@ function isDingWindow(w: Meta.Window): boolean {
 export class DesktopLayer {
     readonly actor: Clutter.Actor;
     private _signals: number[] = [];
+    private _wmSignals: number[] = [];
     private _overviewIds: number[] = [];
     private _idle = 0;
+    private _verify = 0;
 
     constructor() {
         this.actor = new Clutter.Actor({
@@ -111,6 +118,9 @@ export class DesktopLayer {
         this.restack();
         this._signals.push(global.display.connect('restacked', () => this._queueRestack()));
         this._signals.push(global.display.connect('window-created', () => this._queueRestack()));
+        for (const sig of ['map', 'destroy', 'unminimize', 'switch-workspace']) {
+            this._wmSignals.push(global.window_manager.connect(sig as never, () => this._queueRestack()));
+        }
         // Hide the layer entirely in the overview (the window group already is hidden there, this is belt and braces).
         this._overviewIds.push(Main.overview.connect('showing', () => (this.actor.visible = false)));
         this._overviewIds.push(Main.overview.connect('hidden', () => (this.actor.visible = true)));
@@ -127,9 +137,18 @@ export class DesktopLayer {
     }
 
     private _queueRestack(): void {
-        if (this._idle) return;
-        this._idle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            this._idle = 0;
+        if (!this._idle) {
+            this._idle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._idle = 0;
+                this.restack();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+        // The compositor re-sorts its window actors a moment after "restacked" (and DING lowers
+        // itself again after being raised), so check once more shortly afterwards.
+        if (this._verify) GLib.source_remove(this._verify);
+        this._verify = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+            this._verify = 0;
             this.restack();
             return GLib.SOURCE_REMOVE;
         });
@@ -142,7 +161,7 @@ export class DesktopLayer {
         const children = group.get_children();
         let anchor: Clutter.Actor | null = null;
         let anchorIndex = -1;
-        for (const wa of global.get_window_actors()) {
+        for (const wa of windowActors()) {
             const win = wa.get_meta_window();
             if (!win || !isDingWindow(win)) continue;
             const i = children.indexOf(wa);
@@ -159,8 +178,12 @@ export class DesktopLayer {
     destroy(): void {
         if (this._idle) GLib.source_remove(this._idle);
         this._idle = 0;
+        if (this._verify) GLib.source_remove(this._verify);
+        this._verify = 0;
         for (const id of this._signals) global.display.disconnect(id);
         this._signals = [];
+        for (const id of this._wmSignals) global.window_manager.disconnect(id);
+        this._wmSignals = [];
         for (const id of this._overviewIds) Main.overview.disconnect(id);
         this._overviewIds = [];
         this.actor.destroy();
@@ -199,7 +222,7 @@ export class CoverageWatcher {
     static isCovered(rect: Rect): boolean {
         if (Main.overview.visible) return true;
         const ws = global.workspace_manager.get_active_workspace();
-        for (const wa of global.get_window_actors()) {
+        for (const wa of windowActors()) {
             if (!wa.visible) continue;
             const w = wa.get_meta_window();
             if (!w || w.minimized || isDingWindow(w) || !w.located_on_workspace(ws)) continue;

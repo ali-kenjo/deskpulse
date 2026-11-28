@@ -284,6 +284,7 @@ export abstract class WidgetBase {
             this._savedPos = null;
         }
         this.detailScroll.visible = on;
+        this.compact.y_expand = !on;
         this._expandedRect = on ? {w, h} : null;
         if (mon) {
             this.actor.remove_all_transitions();

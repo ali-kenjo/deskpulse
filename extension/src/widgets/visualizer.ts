@@ -460,6 +460,7 @@ export class VisualizerWidget extends WidgetBase {
 
     override destroy(): void {
         this.stopLoop();
+        this._timeline?.run_dispose();
         this._timeline = null;
         this._nowPlaying?.destroy();
         super.destroy();

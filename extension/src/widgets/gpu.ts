@@ -129,8 +129,7 @@ export class GpuWidget extends WidgetBase {
     private renderGpuRow(box: St.BoxLayout, g: Json): void {
         const id = String(g['id']);
         const s = this.seriesFor(id);
-        const name = lbl(this.shortName(g), 'dp-small dp-dim', {style: 'margin-top: 2px;'});
-        box.add_child(name);
+        if (this.visible().length < 2) box.add_child(lbl(this.shortName(g), 'dp-small dp-dim', {style: 'margin-top: 2px;'}));
         if (g['state'] !== 'active') {
             const sleeping = g['state'] === 'sleeping';
             const row = hbox(8, {style: 'margin-top: 6px;'});
@@ -151,7 +150,7 @@ export class GpuWidget extends WidgetBase {
         row.add_child(big);
         const temp = g['temp'] as number | null | undefined;
         const info = lbl(
-            [this.show('temp') ? F.temp(temp ?? null, this.ctx.prefs.tempUnit) : '', this.show('clock') && g['clock_mhz'] ? F.mhz(g['clock_mhz'] as number) : ''].filter(Boolean).join(' · '),
+            [this.show('temp') && temp !== null && temp !== undefined ? F.temp(temp, this.ctx.prefs.tempUnit) : '', this.show('clock') && g['clock_mhz'] ? F.mhz(g['clock_mhz'] as number) : ''].filter(Boolean).join(' · '),
             'dp-small dp-dim', {y_align: Clutter.ActorAlign.END, style: 'padding-bottom: 3px;'},
         );
         this.setLevelClass(info, level(temp, lim.warn, lim.crit));

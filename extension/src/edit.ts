@@ -158,7 +158,7 @@ export class EditController {
         const root = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true, visible: false, reactive: false});
         const surface = new St.Widget({x_expand: true, y_expand: true, reactive: true});
         const outline = new St.Widget({style_class: 'dp-edit-outline', x_expand: true, y_expand: true, reactive: false});
-        const buttons = new St.BoxLayout({x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START, style: 'spacing: 6px; margin: 8px;'});
+        const buttons = new St.BoxLayout({x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START, style: 'spacing: 6px; margin: 8px;'});
         const mkBtn = (icon: string, cb: () => void, extra = ''): St.Button => {
             const b = new St.Button({style_class: `dp-edit-button ${extra}`.trim(), reactive: true, can_focus: false, child: new St.Icon({icon_name: icon, icon_size: 14})});
             b.connect('clicked', () => cb());
@@ -170,7 +170,7 @@ export class EditController {
             this._layout.removeWidget(w.record.id);
             this.sync();
         }, 'dp-edit-danger'));
-        const handle = new St.Widget({style_class: 'dp-edit-handle', x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END, reactive: true, style: 'margin: 6px;'});
+        const handle = new St.Widget({style_class: 'dp-edit-handle', x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END, reactive: true, style: 'margin: 6px;'});
         handle.connect('button-press-event', (_h, ev: Clutter.Event) => {
             const [x, y] = ev.get_coords();
             this.startResize(w, x, y);

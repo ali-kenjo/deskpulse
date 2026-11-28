@@ -3,18 +3,18 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
-export function lbl(text: string, cls = '', props: Partial<St.Label.ConstructorProps> = {}): St.Label {
+export function lbl(text: string, cls = '', props: Partial<St.Label.ConstructorProps> = {}, ellipsize = false): St.Label {
     const l = new St.Label({text, style_class: cls, y_align: Clutter.ActorAlign.CENTER, ...props});
-    l.clutter_text.ellipsize = 3; // Pango.EllipsizeMode.END
+    l.clutter_text.ellipsize = ellipsize ? 3 : 0; // Pango.EllipsizeMode.END / NONE
     return l;
 }
 
 export function hbox(spacing = 8, props: Partial<St.BoxLayout.ConstructorProps> = {}): St.BoxLayout {
-    return new St.BoxLayout({x_expand: true, style: `spacing: ${spacing}px;`, ...props});
+    return new St.BoxLayout({x_expand: true, ...props, style: `spacing: ${spacing}px; ${props.style ?? ''}`});
 }
 
 export function vbox(spacing = 2, props: Partial<St.BoxLayout.ConstructorProps> = {}): St.BoxLayout {
-    return new St.BoxLayout({vertical: true, x_expand: true, style: `spacing: ${spacing}px;`, ...props});
+    return new St.BoxLayout({vertical: true, x_expand: true, ...props, style: `spacing: ${spacing}px; ${props.style ?? ''}`});
 }
 
 export function spacer(): St.Widget {
@@ -122,7 +122,7 @@ export class ProcList {
             row.destroy_all_children();
             row.add_child(appIcon(p.icon, 20));
             const col = vbox(0, {x_expand: true});
-            col.add_child(lbl(p.name, 'dp-small'));
+            col.add_child(lbl(p.name, 'dp-small', {}, true));
             col.add_child(lbl(sub(p), 'dp-tiny dp-dim'));
             row.add_child(col);
             row.add_child(lbl(value(p), 'dp-small dp-num', {x_align: Clutter.ActorAlign.END}));

@@ -26,6 +26,7 @@ export default class DeskpulseExtension extends Extension {
     private _unsubs: Array<() => void> = [];
     private _paused = false;
     private _timers: number[] = [];
+    private _shortcutBound = false;
 
     override enable(): void {
         const settings = this.getSettings();
@@ -102,12 +103,15 @@ export default class DeskpulseExtension extends Extension {
         void this._refreshStatics();
         if (prefs.bool('edit-mode')) edit.setEditMode(true);
         this._firstRun();
+        // Test hook for scripts/dev-shell.sh only (never set in a normal session).
+        if (GLib.getenv('DESKPULSE_DEV')) (globalThis as Record<string, unknown>)['__deskpulse'] = {layout, edit, prefs, client};
     }
 
     override disable(): void {
         for (const t of this._timers) GLib.source_remove(t);
         this._timers = [];
-        removeKeybinding('edit-shortcut');
+        if (this._shortcutBound) removeKeybinding('edit-shortcut');
+        this._shortcutBound = false;
         this._coverage?.destroy();
         this._coverage = null;
         for (const u of this._unsubs) u();
@@ -127,13 +131,15 @@ export default class DeskpulseExtension extends Extension {
         this._prefs?.destroy();
         this._prefs = null;
         this._paused = false;
+        delete (globalThis as Record<string, unknown>)['__deskpulse'];
     }
 
     private _bindShortcut(): void {
         const prefs = this._prefs;
         if (!prefs) return;
-        removeKeybinding('edit-shortcut');
+        if (this._shortcutBound) removeKeybinding('edit-shortcut');
         addKeybinding('edit-shortcut', prefs.gs, () => prefs.setBool('edit-mode', !prefs.bool('edit-mode')));
+        this._shortcutBound = true;
     }
 
     private _pushConfig(): void {
