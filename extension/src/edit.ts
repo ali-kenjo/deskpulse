@@ -6,6 +6,7 @@
  * an "Add widget" palette, undo and reset.
  */
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import St from 'gi://St';
 import {WIDGET_TYPES, type WidgetType} from './constants.js';
 import type {LayoutManager} from './layout.js';
@@ -43,6 +44,8 @@ export class EditController {
     private _guides: St.Widget[] = [];
     private _release: (() => void) | null = null;
     private _expanded: WidgetBase | null = null;
+    private _outside: {actor: Clutter.Actor; id: number} | null = null;
+    private _idles = new Set<number>();
     private _dragging = false;
 
     constructor(layout: LayoutManager, openPrefs: (widgetId: string) => void) {
@@ -82,6 +85,10 @@ export class EditController {
             if (ev.get_button() !== 1) return Clutter.EVENT_PROPAGATE;
             const [x, y] = ev.get_coords();
             if (this._editing) {
+                // A press on the gear or the remove button belongs to that button. St.Button recognises its
+                // click from this very event, so it has to travel on: starting a drag here grabs the pointer
+                // and cancels the click, and the buttons would never work.
+                if (this.onEditButton(chrome, x, y)) return Clutter.EVENT_PROPAGATE;
                 this.startDrag(w, x, y);
                 return Clutter.EVENT_STOP;
             }
@@ -116,6 +123,25 @@ export class EditController {
         chrome.root.visible = this._editing;
     }
 
+    /** True when the point is on the gear or the remove button of a widget's edit chrome. */
+    private onEditButton(chrome: Chrome, x: number, y: number): boolean {
+        return chrome.buttons.get_children().some(c => {
+            const [bx, by] = c.get_transformed_position();
+            const [bw, bh] = c.get_transformed_size();
+            return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
+        });
+    }
+
+    /** Run `fn` once the current event is finished (never from inside the signal of a widget it destroys). */
+    private later(fn: () => void): void {
+        const id = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._idles.delete(id);
+            fn();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._idles.add(id);
+    }
+
     // ------------------------------------------------------------ expand / collapse
 
     expand(w: WidgetBase): void {
@@ -125,8 +151,8 @@ export class EditController {
         this._expanded = w;
         this._release = grabModal(w.actor);
         w.actor.grab_key_focus();
-        // With the modal grab active, presses outside the widget arrive here.
-        const outside = w.actor.connect('captured-event', (_a, ev: Clutter.Event) => {
+        // With the modal grab active, presses outside the widget arrive here. Disconnected again on collapse.
+        const id = w.actor.connect('captured-event', (_a, ev: Clutter.Event) => {
             if (ev.type() !== Clutter.EventType.BUTTON_PRESS) return Clutter.EVENT_PROPAGATE;
             const [x, y] = ev.get_coords();
             const [ax, ay] = w.actor.get_transformed_position();
@@ -137,8 +163,7 @@ export class EditController {
             }
             return Clutter.EVENT_PROPAGATE;
         });
-        const b = this._bindings.get(w.record.id);
-        b?.ids.push(outside);
+        this._outside = {actor: w.actor, id};
     }
 
     collapse(w: WidgetBase): void {
@@ -147,6 +172,14 @@ export class EditController {
     }
 
     private releaseExpanded(): void {
+        if (this._outside) {
+            try {
+                this._outside.actor.disconnect(this._outside.id);
+            } catch {
+                // the widget was destroyed first and took its handlers with it
+            }
+            this._outside = null;
+        }
         this._release?.();
         this._release = null;
         this._expanded = null;
@@ -166,9 +199,12 @@ export class EditController {
         };
         buttons.add_child(mkBtn('emblem-system-symbolic', () => this._openPrefs(w.record.id)));
         buttons.add_child(mkBtn('window-close-symbolic', () => {
-            this._layout.pushUndo();
-            this._layout.removeWidget(w.record.id);
-            this.sync();
+            // Removing the widget destroys the very button that is emitting "clicked": wait until it is done.
+            this.later(() => {
+                this._layout.pushUndo();
+                this._layout.removeWidget(w.record.id);
+                this.sync();
+            });
         }, 'dp-edit-danger'));
         const handle = new St.Widget({style_class: 'dp-edit-handle', x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END, reactive: true, style: 'margin: 6px;'});
         handle.connect('button-press-event', (_h, ev: Clutter.Event) => {
@@ -279,34 +315,24 @@ export class EditController {
         this._layout.pushUndo();
         this._layout.raise(w.actor);
         const rec = w.record;
-        const startX = rec.x;
-        const startY = rec.y;
         const startMon = this._layout.monitorFor(rec);
+        // Where inside the widget the pointer took hold: the widget keeps that spot under the pointer,
+        // on whichever monitor the pointer is.
+        const offX = px - (startMon?.workArea.x ?? 0) - rec.x;
+        const offY = py - (startMon?.workArea.y ?? 0) - rec.y;
         const release = grabPointer(w.actor);
         let moved = false;
         const motion = w.actor.connect('motion-event', (_a, ev: Clutter.Event) => {
             const [cx, cy] = ev.get_coords();
             if (!moved && Math.hypot(cx - px, cy - py) < 3) return Clutter.EVENT_STOP;
             moved = true;
-            // Which monitor is the pointer on?
+            // Which monitor is the pointer on? In a gap between monitors the widget stays on its monitor.
             const under = this._layout.monitors.find(m => cx >= m.geometry.x && cx < m.geometry.x + m.geometry.width && cy >= m.geometry.y && cy < m.geometry.y + m.geometry.height);
-            if (under && startMon && under.connector !== rec.monitor) {
-                const cur = this._layout.monitorFor(rec);
-                if (cur) {
-                    const absX = cur.workArea.x + rec.x;
-                    const absY = cur.workArea.y + rec.y;
-                    rec.monitor = under.connector;
-                    rec.x = absX - under.workArea.x;
-                    rec.y = absY - under.workArea.y;
-                }
-            }
+            if (under && under.connector !== rec.monitor) rec.monitor = under.connector;
             const mon = this._layout.monitorFor(rec);
-            if (!mon || !startMon) return Clutter.EVENT_STOP;
-            const dx = cx - px;
-            const dy = cy - py;
-            const base = under && under.connector !== startMon.connector ? {x: rec.x, y: rec.y} : {x: startX + dx, y: startY + dy};
+            if (!mon) return Clutter.EVENT_STOP;
             const fp = w.footprint();
-            const snapped = this.snap(w, mon, base.x, base.y, fp.w, fp.h);
+            const snapped = this.snap(w, mon, cx - offX - mon.workArea.x, cy - offY - mon.workArea.y, fp.w, fp.h);
             rec.x = clamp(snapped.x, 0, Math.max(0, mon.workArea.width - fp.w));
             rec.y = clamp(snapped.y, 0, Math.max(0, mon.workArea.height - fp.h));
             w.applyGeometry();
@@ -403,6 +429,8 @@ export class EditController {
     }
 
     destroy(): void {
+        for (const id of this._idles) GLib.source_remove(id);
+        this._idles.clear();
         this.releaseExpanded();
         this.hidePalette();
         for (const g of this._guides) g.destroy();

@@ -95,6 +95,8 @@ function specToVariant(spec: SubSpec): GLib.Variant {
 /** One logical subscription (re-established automatically after a daemon restart). */
 export class Subscription {
     remoteId: string | null = null;
+    /** A Subscribe call is on its way. */
+    pending = false;
     private _spec: SubSpec;
     private readonly _client: DaemonClient;
     closed = false;
@@ -134,6 +136,7 @@ export class DaemonClient {
     private _watchId = 0;
     private _sigId = 0;
     private _subs = new Set<Subscription>();
+    private _retries = new Set<number>();
     private _config: string | null = null;
     private _cancel = new Gio.Cancellable();
     private _destroyed = false;
@@ -164,6 +167,8 @@ export class DaemonClient {
     destroy(): void {
         this._destroyed = true;
         this._cancel.cancel();
+        for (const id of this._retries) GLib.source_remove(id);
+        this._retries.clear();
         for (const s of this._subs) {
             if (s.remoteId) this._callNoReply('Unsubscribe', new GLib.Variant('(s)', [s.remoteId]));
         }
@@ -293,17 +298,39 @@ export class DaemonClient {
     }
 
     private async _subscribeRemote(s: Subscription): Promise<void> {
+        if (s.pending || s.remoteId) return;
+        s.pending = true;
+        const asked = s.spec;
         try {
-            const r = await this._call('Subscribe', specToVariant(s.spec), '(s)');
+            const r = await this._call('Subscribe', specToVariant(asked), '(s)');
             const id = r.get_child_value(0).get_string()[0];
             if (s.closed || this._destroyed) {
                 this._callNoReply('Unsubscribe', new GLib.Variant('(s)', [id]));
                 return;
             }
             s.remoteId = id;
+            // The options may have changed while the call was on its way (a widget learns its size only
+            // once it is on screen): without this the daemon would keep the old ones.
+            if (s.spec !== asked) void this._updateRemote(s);
         } catch (e) {
-            if (!this._destroyed) console.warn(`Deskpulse: subscribe failed: ${e instanceof Error ? e.message : e}`);
+            if (!this._destroyed) {
+                console.warn(`Deskpulse: subscribe failed: ${e instanceof Error ? e.message : e}`);
+                this._retrySubscribe(s);
+            }
+        } finally {
+            s.pending = false;
         }
+    }
+
+    /** A failed Subscribe (daemon busy or just restarting) is tried again: the widget would stay dead otherwise. */
+    private _retrySubscribe(s: Subscription): void {
+        if (s.closed) return;
+        const id = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+            this._retries.delete(id);
+            if (!this._destroyed && !s.closed && !s.remoteId && this.available && this._subs.has(s)) void this._subscribeRemote(s);
+            return GLib.SOURCE_REMOVE;
+        });
+        this._retries.add(id);
     }
 
     async _updateRemote(s: Subscription): Promise<void> {

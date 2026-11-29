@@ -22,7 +22,8 @@ export class NetworkWidget extends WidgetBase {
     private _signal!: St.DrawingArea;
     private _detailBox!: St.BoxLayout;
     private _usageBox!: St.BoxLayout;
-    private _usageChart!: St.DrawingArea;
+    /** What the detail rows were last built from: they are rebuilt only when it changes. */
+    private _detailSig = '';
     private _usageTab = 0;
     private _usage: Json | null = null;
     private _usageTimer = 0;
@@ -114,7 +115,16 @@ export class NetworkWidget extends WidgetBase {
         this.renderUsage();
     }
 
+    /** The rows only depend on slow-moving data: rebuilding them every second also swallowed clicks on the MAC row. */
+    private renderDetailsIfChanged(): void {
+        const n = this._data;
+        const sig = JSON.stringify([n['primary'], n['kind'], n['details'], n['latency'], n['public_ip'], this.ctx.prefs.privacy, this._showMac]);
+        if (sig !== this._detailSig) this.renderDetails();
+    }
+
     private renderDetails(): void {
+        const n = this._data;
+        this._detailSig = JSON.stringify([n['primary'], n['kind'], n['details'], n['latency'], n['public_ip'], this.ctx.prefs.privacy, this._showMac]);
         const b = this._detailBox;
         b.destroy_all_children();
         const det = (this._data['details'] as Json | undefined) ?? {};
@@ -201,25 +211,29 @@ export class NetworkWidget extends WidgetBase {
         row.add_child(mk(`↑ ${this.ctx._('Uploaded')}`, total.tx));
         b.add_child(row);
         if (this._usageTab === 1) b.add_child(lbl(`${this.ctx._('Cycle started')} ${(u['cycle'] as Json)['start']}`, 'dp-tiny dp-faint'));
-        const days = (u['last30'] as Json[]) ?? [];
-        this._usageChart = this.canvas(56, (cr, w, h) => {
-            const max = Math.max(1, ...days.map(d => (d['rx'] as number) + (d['tx'] as number)));
-            const n = days.length || 1;
-            const bw = Math.max(2, w / n - 2);
-            days.forEach((d, i) => {
-                const rx = ((d['rx'] as number) / max) * (h - 2);
-                const tx = ((d['tx'] as number) / max) * (h - 2);
-                const x = i * (w / n);
-                setColor(cr, this.palette.accentVivid);
-                cr.rectangle(x, h - rx, bw, rx);
-                cr.fill();
-                setColor(cr, this.palette.warn);
-                cr.rectangle(x, h - rx - tx, bw, tx);
-                cr.fill();
+        // The chart exists only on the "30 days" tab. A canvas that is created but never added to the card
+        // is never destroyed, and the widget would keep repainting it every second.
+        if (this._usageTab === 2) {
+            const days = (u['last30'] as Json[]) ?? [];
+            const chart = this.canvas(56, (cr, w, h) => {
+                const max = Math.max(1, ...days.map(d => (d['rx'] as number) + (d['tx'] as number)));
+                const n = days.length || 1;
+                const bw = Math.max(2, w / n - 2);
+                days.forEach((d, i) => {
+                    const rx = ((d['rx'] as number) / max) * (h - 2);
+                    const tx = ((d['tx'] as number) / max) * (h - 2);
+                    const x = i * (w / n);
+                    setColor(cr, this.palette.accentVivid);
+                    cr.rectangle(x, h - rx, bw, rx);
+                    cr.fill();
+                    setColor(cr, this.palette.warn);
+                    cr.rectangle(x, h - rx - tx, bw, tx);
+                    cr.fill();
+                });
             });
-        });
-        this._usageChart.style = 'margin-top: 4px;';
-        if (this._usageTab === 2) b.add_child(this._usageChart);
+            chart.style = 'margin-top: 4px;';
+            b.add_child(chart);
+        }
         b.add_child(sep());
         const label = this._confirmReset ? this.ctx._('Click again to erase all totals') : this.ctx._('Reset data usage');
         b.add_child(textButton(label, () => {
@@ -259,7 +273,7 @@ export class NetworkWidget extends WidgetBase {
         const units = this.ctx.prefs.netUnits;
         this._rxLabel.text = F.speedText(n['rx_bps'] as number, units);
         this._txLabel.text = F.speedText(n['tx_bps'] as number, units);
-        if (this.expanded) this.renderDetails();
+        if (this.expanded) this.renderDetailsIfChanged();
         this.repaintAll();
     }
 

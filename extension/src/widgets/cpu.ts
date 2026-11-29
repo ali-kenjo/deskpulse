@@ -210,12 +210,8 @@ export class CpuWidget extends WidgetBase {
         if (this.show('temp')) parts.push(F.temp(t, this.ctx.prefs.tempUnit));
         if (this.show('clock')) parts.push(F.mhz(c['avg_mhz'] as number | null));
         this._infoLabel.text = parts.join(' · ');
-        const tl = level(t, this.limits.temp.warn, this.limits.temp.crit);
-        if (tl !== 'normal') this._infoLabel.add_style_class_name(this.styleClassFor(tl));
-        else {
-            this._infoLabel.remove_style_class_name('dp-warn');
-            this._infoLabel.remove_style_class_name('dp-crit');
-        }
+        // Exactly one of the warning / critical classes: cooling from critical to warning must change the colour.
+        this.setLevelClass(this._infoLabel, level(t, this.limits.temp.warn, this.limits.temp.crit));
         const thr = c['throttle'] as Json | undefined;
         const active = !!thr?.['active'];
         if (active && !this._throttle) {

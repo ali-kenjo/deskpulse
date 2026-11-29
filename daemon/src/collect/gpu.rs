@@ -344,7 +344,8 @@ impl Gpus {
         let mut new_limits: Option<Value> = None;
         {
             let nvml = self.nvml.as_ref().unwrap();
-            let bus = format!("0000{}", &g.addr[4..]);
+            // NVML's canonical form has an 8-digit PCI domain ("00000000:01:00.0"); sysfs has 4 digits.
+            let bus = format!("0000{}", g.addr);
             let dev = nvml.device_by_pci_bus_id(g.addr.as_str()).or_else(|_| nvml.device_by_pci_bus_id(bus.as_str()));
             let Ok(dev) = dev else {
                 v["state"] = json!("unavailable");

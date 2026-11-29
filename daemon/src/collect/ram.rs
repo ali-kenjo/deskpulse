@@ -129,11 +129,24 @@ pub fn parse_udev_dmi(text: &str) -> MemoryHardware {
             part_number: s("PART_NUMBER").trim().to_string(),
             serial: s("SERIAL_NUMBER"),
             rank: s("RANK").parse().ok(),
-            voltage_v: s("CONFIGURED_VOLTAGE").parse().ok(),
+            voltage_v: normalize_voltage(&s("CONFIGURED_VOLTAGE")),
             data_width: s("DATA_WIDTH").parse().ok(),
         });
     }
     hw
+}
+
+/// udev prints whole volts ("1" for a 1.2 V module) or millivolts ("1200"), depending on its version.
+/// Only a value that is precise enough to show is kept; "1 V" for DDR4 would just be wrong.
+fn normalize_voltage(raw: &str) -> Option<f64> {
+    let v: f64 = raw.trim().parse().ok()?;
+    if v >= 100.0 {
+        Some(v / 1000.0)
+    } else if v.fract() != 0.0 && v > 0.0 {
+        Some(v)
+    } else {
+        None
+    }
 }
 
 fn parse_mb_size(s: &str) -> u64 {
@@ -291,6 +304,15 @@ mod tests {
         assert_eq!(hw.modules[0].configured_mts, Some(2933));
         assert_eq!(hw.max_capacity, Some(34359738368));
         assert_eq!(channel_mode(&hw.modules), (Some("dual"), "distinct bank locators"));
+    }
+
+    #[test]
+    fn voltage_is_only_shown_when_it_is_precise() {
+        assert_eq!(normalize_voltage("1"), None, "whole volts: 1.2 V DDR4 would read as 1 V");
+        assert_eq!(normalize_voltage("1200"), Some(1.2));
+        assert_eq!(normalize_voltage("1.35"), Some(1.35));
+        assert_eq!(normalize_voltage(""), None);
+        assert_eq!(parse_udev_dmi("E: MEMORY_DEVICE_0_SIZE=8589934592\nE: MEMORY_DEVICE_0_CONFIGURED_VOLTAGE=1\n").modules[0].voltage_v, None);
     }
 
     #[test]

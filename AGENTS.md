@@ -31,7 +31,8 @@ Everything that reads `/proc`, `/sys`, NVML or PipeWire lives in the daemon.
 | Daemon with fake data | `deskpulsed --mock` (UI work, screenshots) |
 | Daemon against a fixture tree | `deskpulsed --sysroot tests/fixtures/<name> --dump` |
 | Throw-away nested shell | `HEADLESS=1 MOCK=1 DEVTOOLS=1 scripts/dev-shell.sh` (or without `HEADLESS` for a window) |
-| Screenshot test | set `SCRIPT=file.sh`; inside it use the devtools bus `local.deskpulse.Devtools` (`Screenshot`, `Eval`) |
+| Screenshot test | set `SCRIPT=file.sh`; inside it use the devtools bus `local.deskpulse.Devtools` (`Screenshot`, `Eval`, and real pointer input: `Click`, `Press`, `Move`, `Release`) |
+| Shell regression test (real clicks: edit-mode buttons, drag, resize; visualizer recovery) | `make shell-test` (needs gnome-shell, not run in CI) |
 | Refresh translations | `make pot` |
 
 Wayland cannot reload the shell: a real-session test needs a log out and in. Use the nested shell for everything else.
@@ -42,6 +43,15 @@ With `DESKPULSE_DEV=1` the extension exposes `globalThis.__deskpulse` (layout, e
 
 * **Run external tools with `LC_ALL=C`**: `lscpu`, `wpctl`, `nmcli` print translated text. The daemon sets it itself.
 * **hwmon by name, never by index** (`coretemp`, `k10temp`, `zenpower`); the `hwmonN` numbers change between boots.
+* **Never wait for another process inside the engine loop.** The loop also sends the audio frames: UPower,
+  NetworkManager and MPRIS players are asked in spawned tasks with a time limit (`engine.rs`, `media.rs`). A frozen
+  player once stopped the visualizer completely.
+* **zbus method handlers do not run on tokio.** `tokio::process`/`tokio::time` there panic with "no reactor running":
+  spawn on `Iface::rt` (see `run_privileged_setup`).
+* **`St.Button` recognises its click from the press event.** Never stop a press that started on a button in a parent's
+  handler (edit mode did, and its buttons were dead).
+* **Never swallow errors in a frame loop or timer.** GJS drops a timeout whose callback throws, and a "running" flag
+  then stays true forever. `onFrame` catches, and a watchdog restarts a loop that stopped drawing.
 * **Never touch a sleeping dGPU.** Read `/sys/bus/pci/devices/<addr>/power/runtime_status` first. NVML calls reset the
   autosuspend timer; see `collect/gpu.rs` for the idle back-off.
 * **RAPL `energy_uj` is root-only** (Platypus). Power readings are an opt-in through `deskpulse-helper` (pkexec).

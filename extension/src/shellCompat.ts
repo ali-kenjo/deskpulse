@@ -197,10 +197,17 @@ export class DesktopLayer {
 export class CoverageWatcher {
     private _ids: Array<[GObjectLike, number]> = [];
     private _timeout = 0;
+    private _poll = 0;
     private readonly _cb: () => void;
 
     constructor(cb: () => void) {
         this._cb = cb;
+        // The window signals fire while a window is still closing or animating, so the answer can be stale
+        // when they are handled. A visualizer that was judged "covered" would then stay stopped: look again.
+        this._poll = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+            this._cb();
+            return GLib.SOURCE_CONTINUE;
+        });
         const wm = global.window_manager;
         for (const sig of ['minimize', 'unminimize', 'size-changed', 'switch-workspace', 'map', 'destroy']) {
             this._ids.push([wm, wm.connect(sig as never, () => this._queue())]);
@@ -245,6 +252,8 @@ export class CoverageWatcher {
     destroy(): void {
         if (this._timeout) GLib.source_remove(this._timeout);
         this._timeout = 0;
+        if (this._poll) GLib.source_remove(this._poll);
+        this._poll = 0;
         for (const [obj, id] of this._ids) obj.disconnect(id);
         this._ids = [];
     }

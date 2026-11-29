@@ -72,7 +72,10 @@ impl Engine {
     }
 
     /// Apply a JSON config {"cpu_temp": {"enabled":true,"threshold":90,...}, ...}.
+    /// The document describes all customised rules: everything else is back to its default, so an
+    /// earlier "all off" cannot outlive the setting that caused it.
     pub fn configure(&mut self, cfg: &Value) {
+        self.rules = default_rules();
         if let Some(obj) = cfg.as_object() {
             for (name, v) in obj {
                 if let Some(r) = self.rules.get_mut(name) {
@@ -202,6 +205,20 @@ mod tests {
         e.configure(&json!({"cpu_temp": {"enabled": false}}));
         e.feed(&inp(99.0), 0.0);
         assert!(e.feed(&inp(99.0), 100.0).is_empty());
+    }
+
+    #[test]
+    fn rules_return_to_their_defaults_when_no_longer_customised() {
+        let mut e = Engine::new();
+        e.configure(&json!({"cpu_temp": {"enabled": false}, "ram_pct": {"threshold": 50.0}}));
+        assert!(!e.rules["cpu_temp"].enabled);
+        assert_eq!(e.rules["ram_pct"].threshold, 50.0);
+        // Alerts switched back on with nothing customised.
+        e.configure(&Value::Null);
+        assert!(e.rules["cpu_temp"].enabled);
+        assert_eq!(e.rules["ram_pct"].threshold, 92.0);
+        e.configure(&json!({}));
+        assert!(e.rules.values().all(|r| r.enabled));
     }
 
     #[test]

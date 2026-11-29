@@ -2,26 +2,49 @@
 
 use crate::net_fetch;
 use serde_json::{json, Value};
-use std::collections::HashMap;
-use std::time::Instant;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 use zbus::OwnedVariant;
 use zbus::Connection;
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+/// A player that does not answer within this time (frozen app, stopped process) is skipped for this poll.
+const PLAYER_WAIT: Duration = Duration::from_millis(900);
 
 #[derive(Default)]
 pub struct Media {
+    /// When each player last started playing: the most recent one is shown.
     last_playing: HashMap<String, Instant>,
+    /// Players that were playing at the previous poll.
+    was_playing: HashSet<String>,
     last_state: Option<Value>,
     last_position: Option<(i64, Instant)>,
 }
 
 async fn list_players(conn: &Connection) -> Vec<String> {
     let Ok(dbus) = zbus::fdo::DBusProxy::new(conn).await else { return vec![] };
-    let Ok(names) = dbus.list_names().await else { return vec![] };
+    let Ok(Ok(names)) = tokio::time::timeout(Duration::from_secs(1), dbus.list_names()).await else { return vec![] };
     names.into_iter().map(|n| n.to_string()).filter(|n| n.starts_with(PREFIX)).collect()
+}
+
+/// The player to show: the one that started playing most recently; while none plays, the last shown
+/// one if it is paused, else any paused one. A player that is still shown wins a tie.
+fn pick_player<'a>(states: &'a [Value], last_playing: &HashMap<String, Instant>, shown: Option<&str>) -> Option<&'a Value> {
+    states
+        .iter()
+        .filter(|s| s["status"] == "Playing")
+        .max_by_key(|s| {
+            let n = s["player"].as_str().unwrap_or("");
+            (last_playing.get(n).copied(), shown == Some(n))
+        })
+        .or_else(|| {
+            states
+                .iter()
+                .find(|s| shown.is_some() && s["player"].as_str() == shown && s["status"] == "Paused")
+                .or_else(|| states.iter().find(|s| s["status"] == "Paused"))
+        })
 }
 
 fn s_of(v: &OwnedVariant) -> Option<String> {
@@ -58,35 +81,31 @@ async fn player_state(conn: &Connection, name: &str) -> Option<Value> {
 }
 
 impl Media {
+    /// Remember when a player *started* playing: it is stamped when it was not playing at the previous poll.
+    fn note_playing(&mut self, states: &[Value], now: Instant) {
+        let playing: HashSet<String> = states.iter().filter(|s| s["status"] == "Playing").filter_map(|s| s["player"].as_str().map(String::from)).collect();
+        for n in &playing {
+            if !self.was_playing.contains(n) || !self.last_playing.contains_key(n) {
+                self.last_playing.insert(n.clone(), now);
+            }
+        }
+        self.was_playing = playing;
+    }
+
     /// Poll all players and pick the one to show. Returns (state, changed-since-last-call).
     pub async fn poll(&mut self, conn: &Connection, fetch_remote_art: bool) -> (Value, bool) {
         let names = list_players(conn).await;
         let now = Instant::now();
         let mut states: Vec<Value> = Vec::new();
         for n in &names {
-            if let Some(s) = player_state(conn, n).await {
-                if s["status"] == "Playing" {
-                    // A player that just started playing becomes the most recent one.
-                    let was = self.last_state.as_ref().is_some_and(|l| l["player"] == *n && l["status"] == "Playing");
-                    if !was || !self.last_playing.contains_key(n) {
-                        self.last_playing.insert(n.clone(), now);
-                    }
-                }
+            if let Ok(Some(s)) = tokio::time::timeout(PLAYER_WAIT, player_state(conn, n)).await {
                 states.push(s);
             }
         }
+        self.note_playing(&states, now);
         self.last_playing.retain(|k, _| names.contains(k));
-        let pick = states
-            .iter()
-            .filter(|s| s["status"] == "Playing")
-            .max_by_key(|s| self.last_playing.get(s["player"].as_str().unwrap_or("")).copied())
-            .or_else(|| {
-                // Nobody plays: stay on the last shown player if it is still there and paused.
-                let last = self.last_state.as_ref().and_then(|l| l["player"].as_str().map(String::from));
-                states.iter().find(|s| Some(s["player"].as_str().unwrap_or("").to_string()) == last && s["status"] == "Paused")
-                    .or_else(|| states.iter().find(|s| s["status"] == "Paused"))
-            })
-            .cloned();
+        let shown = self.last_state.as_ref().and_then(|l| l["player"].as_str().map(String::from));
+        let pick = pick_player(&states, &self.last_playing, shown.as_deref()).cloned();
         let mut state = match pick {
             Some(mut s) => {
                 // Album art: file:// in place, https:// fetched into the cache.
@@ -147,4 +166,53 @@ pub async fn control(conn: &Connection, player: &str, action: &str) -> zbus::Res
     let p = zbus::Proxy::new(conn, name, PATH, PLAYER).await?;
     p.call_method(method, &()).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn st(player: &str, status: &str) -> Value {
+        json!({ "player": player, "status": status })
+    }
+
+    /// Two players that both play must not take turns being shown: the one that started last stays.
+    #[test]
+    fn two_playing_players_do_not_flip() {
+        let mut m = Media::default();
+        let t0 = Instant::now();
+        let mut shown: Option<String> = None;
+        let mut picks = Vec::new();
+        for poll in 0..6u64 {
+            let states = vec![st("a", "Playing"), st("b", "Playing")];
+            m.note_playing(&states, t0 + Duration::from_secs(poll));
+            let p = pick_player(&states, &m.last_playing, shown.as_deref()).unwrap()["player"].as_str().unwrap().to_string();
+            shown = Some(p.clone());
+            picks.push(p);
+        }
+        assert!(picks.windows(2).all(|w| w[0] == w[1]), "flipped: {picks:?}");
+    }
+
+    #[test]
+    fn the_player_that_started_last_wins() {
+        let mut m = Media::default();
+        let t0 = Instant::now();
+        m.note_playing(&[st("a", "Playing"), st("b", "Paused")], t0);
+        m.note_playing(&[st("a", "Playing"), st("b", "Playing")], t0 + Duration::from_secs(5));
+        let states = vec![st("a", "Playing"), st("b", "Playing")];
+        assert_eq!(pick_player(&states, &m.last_playing, Some("a")).unwrap()["player"], "b");
+        // b pauses again: a is shown, and it keeps its original start time.
+        m.note_playing(&[st("a", "Playing"), st("b", "Paused")], t0 + Duration::from_secs(8));
+        let states = vec![st("a", "Playing"), st("b", "Paused")];
+        assert_eq!(pick_player(&states, &m.last_playing, Some("b")).unwrap()["player"], "a");
+    }
+
+    #[test]
+    fn paused_player_is_kept_while_nothing_plays() {
+        let m = Media::default();
+        let states = vec![st("a", "Paused"), st("b", "Paused")];
+        assert_eq!(pick_player(&states, &m.last_playing, Some("b")).unwrap()["player"], "b");
+        assert_eq!(pick_player(&states, &m.last_playing, None).unwrap()["player"], "a");
+        assert!(pick_player(&[st("a", "Stopped")], &m.last_playing, None).is_none());
+    }
 }

@@ -72,8 +72,13 @@ pub fn spawn(events: UnboundedSender<Event>) -> Handle {
     let (tx, rx) = pw::channel::channel::<Cmd>();
     let join = std::thread::Builder::new()
         .name("deskpulse-pw".into())
-        .spawn(move || {
-            if let Err(e) = run(rx, events.clone()) {
+        .spawn(move || match run(rx, events.clone()) {
+            Ok(false) => {}
+            Ok(true) => {
+                tracing::warn!("PipeWire went away; capture restarts when it is back");
+                let _ = events.send(Event::Unavailable("PipeWire went away".into()));
+            }
+            Err(e) => {
                 tracing::warn!("PipeWire thread ended: {e}");
                 let _ = events.send(Event::Unavailable(format!("{e}")));
             }
@@ -110,6 +115,8 @@ struct StreamData {
     last_emit: Instant,
     silent_since: Rc<Cell<Option<Instant>>>,
     sounded: Rc<Cell<bool>>,
+    /// When the last buffer arrived (silent or not): a stream that stops delivering is restarted.
+    last_buffer: Rc<Cell<Instant>>,
     tx: UnboundedSender<Event>,
 }
 
@@ -119,6 +126,9 @@ struct Active {
     stereo: Rc<Cell<bool>>,
     silent_since: Rc<Cell<Option<Instant>>>,
     sounded: Rc<Cell<bool>>,
+    last_buffer: Rc<Cell<Instant>>,
+    /// Set when PipeWire reports the stream as failed or disconnected.
+    dead: Rc<Cell<bool>>,
     started: Instant,
     probe: bool,
     monitor: bool,
@@ -135,11 +145,27 @@ fn state_str(s: &NodeState) -> &'static str {
     }
 }
 
-fn run(rx: pw::channel::Receiver<Cmd>, events: UnboundedSender<Event>) -> Result<(), pw::Error> {
+/// Runs the PipeWire loop until told to quit (`Ok(false)`) or until the PipeWire server went away (`Ok(true)`).
+fn run(rx: pw::channel::Receiver<Cmd>, events: UnboundedSender<Event>) -> Result<bool, pw::Error> {
     pw::init();
     let mainloop = pw::main_loop::MainLoopRc::new(None)?;
     let context = pw::context::ContextRc::new(&mainloop, None)?;
     let core = context.connect_rc(None)?;
+    // The server restarting (or crashing) must not leave this thread running on a dead connection.
+    let lost = Rc::new(Cell::new(false));
+    let (lost_cb, ml_cb) = (lost.clone(), mainloop.downgrade());
+    let _core_listener = core
+        .add_listener_local()
+        .error(move |id, _seq, res, msg| {
+            if id == 0 && res == -libc::EPIPE {
+                tracing::warn!("PipeWire connection lost: {msg}");
+                lost_cb.set(true);
+                if let Some(m) = ml_cb.upgrade() {
+                    m.quit();
+                }
+            }
+        })
+        .register();
     let registry = core.get_registry_rc()?;
     let registry_weak = registry.downgrade();
 
@@ -255,7 +281,7 @@ fn run(rx: pw::channel::Receiver<Cmd>, events: UnboundedSender<Event>) -> Result
     timer.update_timer(Some(Duration::from_millis(200)), Some(Duration::from_millis(250)));
 
     mainloop.run();
-    Ok(())
+    Ok(lost.get())
 }
 
 /// Is the sink behind a monitor key ("default" or "sink:<name>") currently running?
@@ -319,6 +345,16 @@ fn reconcile(
             None => to_stop.push(key.clone()),
             Some(d) => {
                 a.stereo.set(d.stereo);
+                // A stream that PipeWire reports as failed, or that stopped delivering buffers although it
+                // should be receiving them (its sink moved, a Bluetooth device dropped out and came back),
+                // is dropped and started again like one whose sink vanished. Nothing waits for it forever.
+                let quiet = a.started.elapsed().as_secs_f64() > 3.0 && a.last_buffer.get().elapsed().as_secs_f64() > 2.5;
+                if a.dead.get() || (quiet && (!a.monitor || monitor_running(&shared.borrow(), key))) {
+                    tracing::debug!("capture {key}: restarting ({})", if a.dead.get() { "stream failed" } else { "no buffers" });
+                    to_stop.push(key.clone());
+                    cooldown.borrow_mut().insert(key.clone(), now + Duration::from_secs(1));
+                    continue;
+                }
                 if a.monitor {
                     // Sink no longer running (nothing plays): drop our stream so nothing of ours lingers.
                     if monitor_running(&shared.borrow(), key) {
@@ -367,6 +403,9 @@ fn reconcile(
         } else {
             continue;
         };
+        if cooldown.borrow().get(&d.key).is_some_and(|t| now < *t) {
+            continue;
+        }
         if monitor {
             let s = shared.borrow();
             let running = match &target {
@@ -377,9 +416,6 @@ fn reconcile(
                 },
             };
             if !running {
-                continue;
-            }
-            if cooldown.borrow().get(&d.key).is_some_and(|t| now < *t) {
                 continue;
             }
         } else {
@@ -434,6 +470,9 @@ fn start_stream(
     let stereo = Rc::new(Cell::new(req.stereo));
     let silent_since = Rc::new(Cell::new(None));
     let sounded = Rc::new(Cell::new(false));
+    let last_buffer = Rc::new(Cell::new(Instant::now()));
+    let dead = Rc::new(Cell::new(false));
+    let dead_cb = dead.clone();
     let data = StreamData {
         key: req.key.clone(),
         rate: 48000.0,
@@ -443,10 +482,18 @@ fn start_stream(
         last_emit: Instant::now() - Duration::from_secs(1),
         silent_since: silent_since.clone(),
         sounded: sounded.clone(),
+        last_buffer: last_buffer.clone(),
         tx: events.clone(),
     };
     let listener = stream
         .add_local_listener_with_user_data(data)
+        .state_changed(move |_, _, old, new| {
+            use pw::stream::StreamState as S;
+            // Going back to "unconnected" after having been connected, or an error, means the stream is gone.
+            if matches!(new, S::Error(_)) || (new == S::Unconnected && old != S::Unconnected) {
+                dead_cb.set(true);
+            }
+        })
         .param_changed(|_, d, id, param| {
             let Some(param) = param else { return };
             if id != spa::param::ParamType::Format.as_raw() {
@@ -464,6 +511,7 @@ fn start_stream(
             }
         })
         .process(|stream, d| {
+            d.last_buffer.set(Instant::now());
             let Some(mut buffer) = stream.dequeue_buffer() else { return };
             let datas = buffer.datas_mut();
             let Some(data) = datas.first_mut() else { return };
@@ -513,5 +561,5 @@ fn start_stream(
         pw::stream::StreamFlags::AUTOCONNECT | pw::stream::StreamFlags::MAP_BUFFERS,
         &mut params,
     )?;
-    Ok(Active { stream, _listener: listener, stereo, silent_since, sounded, started: Instant::now(), probe, monitor, idle_since: Cell::new(None) })
+    Ok(Active { stream, _listener: listener, stereo, silent_since, sounded, last_buffer, dead, started: Instant::now(), probe, monitor, idle_since: Cell::new(None) })
 }

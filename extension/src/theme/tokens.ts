@@ -38,9 +38,10 @@ export function rgba(c: Color, alpha?: number): string {
 }
 
 export function hexToColor(hex: string): Color | null {
-    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex.trim());
     if (!m || !m[1]) return null;
-    const n = parseInt(m[1], 16);
+    // "#38e" means "#3388ee"
+    const n = parseInt(m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1], 16);
     return {r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, a: 1};
 }
 

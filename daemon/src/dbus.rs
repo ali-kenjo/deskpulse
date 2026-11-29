@@ -4,7 +4,7 @@
 //! the API stays small and the GJS side only needs `JSON.parse`.
 
 use crate::consts;
-use crate::engine::{ov_f64, ov_str, AudioOpts, Cmd, Shared, SubOpts, TOPICS};
+use crate::engine::{ov_str, AudioOpts, Cmd, Shared, SubOpts, TOPICS};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -19,6 +19,9 @@ pub struct Iface {
     pub tx: UnboundedSender<Cmd>,
     pub shared: Arc<Shared>,
     pub conn: zbus::Connection,
+    /// zbus runs method handlers on its own executor, which is not a tokio runtime: anything that needs
+    /// tokio's process or timer support (pkexec, timeouts) must be spawned on this handle.
+    pub rt: tokio::runtime::Handle,
 }
 
 fn get_strings(o: &HashMap<String, OwnedVariant>, k: &str) -> HashSet<String> {
@@ -128,7 +131,13 @@ impl Iface {
         if self.shared.mock {
             return Ok(());
         }
-        crate::media::control(&self.conn, &player, &action).await.map_err(|e| fdo::Error::Failed(e.to_string()))
+        let conn = self.conn.clone();
+        let call = self.rt.spawn(async move { tokio::time::timeout(std::time::Duration::from_secs(3), crate::media::control(&conn, &player, &action)).await });
+        match call.await {
+            Ok(Ok(res)) => res.map_err(|e| fdo::Error::Failed(e.to_string())),
+            Ok(Err(_)) => Err(fdo::Error::Failed("the media player did not answer".into())),
+            Err(e) => Err(fdo::Error::Failed(format!("media control failed: {e}"))),
+        }
     }
 
     /// Current media state as JSON text.
@@ -176,7 +185,11 @@ impl Iface {
             }
             None => None,
         };
-        let res = crate::privileged::run(&action, uid).await;
+        // pkexec is started with tokio::process, which needs a tokio runtime: run it there, not on zbus's executor.
+        let res = match self.rt.spawn(async move { crate::privileged::run(&action, uid).await }).await {
+            Ok(v) => v,
+            Err(e) => json!({ "ok": false, "message": format!("The helper task failed: {e}") }),
+        };
         if res["ok"] == true {
             let _ = self.tx.send(Cmd::CapsChanged);
         }
@@ -208,7 +221,3 @@ impl Iface {
     pub async fn audio_devices_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
-#[allow(dead_code)]
-fn _unused() {
-    let _ = ov_f64(0.0);
-}

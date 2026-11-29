@@ -12,11 +12,12 @@ DEB_DIR     := dist/deb-root
 DEB_FILE    := dist/deskpulse_$(VERSION)_amd64.deb
 EXT_DEB     := $(DEB_DIR)$(PREFIX)/share/gnome-shell/extensions/$(UUID)
 
-.PHONY: help build daemon extension test daemon-test lint install-user uninstall-user deb dev-shell screenshots pot locale clean
+.PHONY: help build daemon extension test daemon-test shell-test lint install-user uninstall-user deb dev-shell screenshots pot locale clean
 
 help:
 	@echo "build          build the daemon (release) and the extension"
 	@echo "test           Rust tests, daemon integration tests, extension type check"
+	@echo "shell-test     real-click regression test in a headless nested GNOME Shell (needs gnome-shell)"
 	@echo "lint           clippy, tsc and eslint (no warnings allowed)"
 	@echo "install-user   development install into ~/.local (daemon, extension, D-Bus and systemd files)"
 	@echo "uninstall-user remove the development install"
@@ -46,6 +47,9 @@ daemon-test:
 	# The integration tests need a private session bus.
 	cd daemon && dbus-run-session --config-file=tests/dbus/session.conf -- env DESKPULSE_PRIVATE_BUS=1 cargo test --test api -- --test-threads=1
 
+shell-test: build
+	scripts/test-shell.sh
+
 lint: extension
 	cd daemon && cargo clippy --all-targets -- -D warnings
 	cd extension && npx tsc --noEmit && npx eslint src --max-warnings 0
@@ -55,7 +59,7 @@ lint: extension
 install-user: build locale
 	install -Dm755 daemon/target/release/deskpulsed $(USER_BIN)/deskpulsed
 	install -d $(USER_SYSTEMD) $(USER_DBUS)
-	sed 's|@BINDIR@|$(USER_BIN)|' packaging/systemd/deskpulsed.service | grep -v '^ReadWritePaths\|^ProtectHome' > $(USER_SYSTEMD)/deskpulsed.service
+	sed 's|@BINDIR@|$(USER_BIN)|' packaging/systemd/deskpulsed.service > $(USER_SYSTEMD)/deskpulsed.service
 	sed 's|@BINDIR@|$(USER_BIN)|' packaging/dbus/io.github.ali_kenjo.Deskpulse1.service.in > $(USER_DBUS)/io.github.ali_kenjo.Deskpulse1.service
 	$(RM) -r $(USER_EXT)
 	install -d $(USER_EXT)/schemas
@@ -100,7 +104,7 @@ deb: build locale
 	mkdir -p $(DEB_DIR)/DEBIAN dist
 	install -Dm755 daemon/target/release/deskpulsed $(DEB_DIR)$(PREFIX)/bin/deskpulsed
 	install -d $(DEB_DIR)$(PREFIX)/lib/systemd/user $(DEB_DIR)$(PREFIX)/share/dbus-1/services
-	sed -e 's|@BINDIR@|$(PREFIX)/bin|' -e '/^ReadWritePaths/d' packaging/systemd/deskpulsed.service > $(DEB_DIR)$(PREFIX)/lib/systemd/user/deskpulsed.service
+	sed 's|@BINDIR@|$(PREFIX)/bin|' packaging/systemd/deskpulsed.service > $(DEB_DIR)$(PREFIX)/lib/systemd/user/deskpulsed.service
 	sed 's|@BINDIR@|$(PREFIX)/bin|' packaging/dbus/io.github.ali_kenjo.Deskpulse1.service.in > $(DEB_DIR)$(PREFIX)/share/dbus-1/services/io.github.ali_kenjo.Deskpulse1.service
 	chmod 0644 $(DEB_DIR)$(PREFIX)/lib/systemd/user/deskpulsed.service $(DEB_DIR)$(PREFIX)/share/dbus-1/services/io.github.ali_kenjo.Deskpulse1.service
 	install -d $(EXT_DEB)/schemas

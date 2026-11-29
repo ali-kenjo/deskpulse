@@ -11,8 +11,10 @@ pub fn unescape_unit(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'\\' && i + 3 < b.len() && b[i + 1] == b'x'
-            && let Ok(v) = u8::from_str_radix(&s[i + 2..i + 4], 16) {
+        // `get` is None when the two bytes cut a multi-byte character in half: not an escape.
+        if b[i] == b'\\' && b.get(i + 1) == Some(&b'x')
+            && let Some(hex) = s.get(i + 2..i + 4)
+            && let Ok(v) = u8::from_str_radix(hex, 16) {
                 out.push(v);
                 i += 4;
                 continue;
@@ -272,5 +274,7 @@ mod tests {
     fn unescape() {
         assert_eq!(unescape_unit("a\\x2db"), "a-b");
         assert_eq!(unescape_unit("plain"), "plain");
+        assert_eq!(unescape_unit("a\\x2d"), "a-");
+        assert_eq!(unescape_unit("a\\xaébc"), "a\\xaébc", "no panic on a multi-byte character after \\x");
     }
 }

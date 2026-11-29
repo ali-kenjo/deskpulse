@@ -32,7 +32,11 @@ fn bus_available() -> bool {
 }
 
 fn start(args: &[&str]) -> Daemon {
-    let child = Command::new(env!("CARGO_BIN_EXE_deskpulsed")).args(args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("spawn daemon");
+    start_env(args, &[])
+}
+
+fn start_env(args: &[&str], env: &[(&str, &str)]) -> Daemon {
+    let child = Command::new(env!("CARGO_BIN_EXE_deskpulsed")).args(args).envs(env.iter().copied()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("spawn daemon");
     Daemon(child)
 }
 
@@ -198,4 +202,76 @@ async fn the_daemon_goes_idle_when_its_only_subscriber_leaves() {
     while timeout(Duration::from_millis(50), snaps.next()).await.is_ok() {} // drain in-flight signals
     let silent = timeout(Duration::from_millis(2500), snaps.next()).await.is_err();
     assert!(silent, "the daemon kept sampling after its only subscriber left");
+}
+
+/// The privileged actions start pkexec through tokio. zbus runs method handlers on its own executor, where
+/// that panicked ("no reactor running") and the call never answered. A fake pkexec on PATH stands in for
+/// the real one, so nothing asks for a password.
+#[tokio::test]
+async fn privileged_actions_answer_instead_of_panicking() {
+    if !bus_available() {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::env::temp_dir().join(format!("deskpulse-priv-test-{}", std::process::id()));
+    let (bin, cache) = (root.join("bin"), root.join("cache"));
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(&cache).unwrap();
+    let fake = bin.join("pkexec");
+    std::fs::write(
+        &fake,
+        "#!/bin/sh\nprintf 'Physical Memory Array\\n\\tMaximum Capacity: 32 GB\\n\\tNumber Of Devices: 2\\n\\nMemory Device\\n\\tSize: 8 GB\\n\\tLocator: DIMM A\\n\\tBank Locator: BANK 0\\n\\tType: DDR4\\n\\tSpeed: 3200 MT/s\\n'\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let _d = start_env(&["--mock"], &[("PATH", &path), ("XDG_CACHE_HOME", cache.to_str().unwrap())]);
+    let conn = Connection::session().await.unwrap();
+    let p = proxy(&conn).await;
+    let reply: String = timeout(Duration::from_secs(10), p.call("RunPrivilegedSetup", &("read-memory-details",)))
+        .await
+        .expect("the call must answer")
+        .expect("the call must not fail");
+    let v: serde_json::Value = serde_json::from_str(&reply).unwrap();
+    assert_eq!(v["ok"], true, "{reply}");
+    assert!(cache.join("deskpulse/dmidecode-memory.txt").is_file(), "the result is cached");
+    // The daemon is still serving.
+    let _: HashMap<String, OwnedVariant> = p.call("GetCapabilities", &()).await.unwrap();
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// An MPRIS player that owns its name but never answers a property read, like a frozen app.
+struct HungPlayer;
+
+#[zbus::interface(name = "org.mpris.MediaPlayer2.Player")]
+impl HungPlayer {
+    #[zbus(property)]
+    async fn playback_status(&self) -> String {
+        futures_lite::future::pending().await
+    }
+}
+
+/// The engine also sends the audio frames, so waiting on someone else's process there froze the
+/// visualizer for as long as that process stayed frozen.
+#[tokio::test]
+async fn a_frozen_media_player_does_not_stall_the_daemon() {
+    if !bus_available() {
+        return;
+    }
+    let _d = start(&["--sysroot", &fixture("laptop-hybrid")]);
+    let conn = Connection::session().await.unwrap();
+    let p = proxy(&conn).await;
+    let player = Connection::session().await.unwrap();
+    player.object_server().at("/org/mpris/MediaPlayer2", HungPlayer).await.unwrap();
+    player.request_name("org.mpris.MediaPlayer2.hung").await.unwrap();
+    let mut snaps = p.receive_signal("Snapshot").await.unwrap();
+    let _id: String = p.call("Subscribe", &(opts(&["cpu", "media"], vec![]),)).await.unwrap();
+    let t0 = Instant::now();
+    let mut n = 0;
+    while t0.elapsed() < Duration::from_secs(4) {
+        if timeout(Duration::from_millis(1500), snaps.next()).await.is_ok() {
+            n += 1;
+        }
+    }
+    assert!(n >= 6, "only {n} snapshots in 4 s while a media player was frozen");
 }

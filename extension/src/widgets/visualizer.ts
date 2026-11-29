@@ -32,6 +32,10 @@ export class VisualizerWidget extends WidgetBase {
     private _timeline: Clutter.Timeline | null = null;
     private _running = false;
     private _lastDraw = 0;
+    /** Monotonic ms of the last frame the loop produced (for the watchdog). */
+    private _lastFrameAt = 0;
+    private _watchdog = 0;
+    private _frameErrors = 0;
     private _limiter = new BeatLimiter();
     private _covered = false;
     private _onBattery = false;
@@ -236,9 +240,19 @@ export class VisualizerWidget extends WidgetBase {
 
     override start(): void {
         super.start();
+        this._watchdog = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+            this.watchdog();
+            return GLib.SOURCE_CONTINUE;
+        });
         this.applyColorMode();
         if (this.nowPlayingOn()) void this.ctx.client.getMedia().then(s => this.onMedia(s)).catch(() => undefined);
         this.updateBands();
+    }
+
+    /** The "now playing" switch in Settings changed: follow it without rebuilding the widget. */
+    mediaSettingChanged(): void {
+        this.updateSubscription();
+        if (this.nowPlayingOn()) void this.ctx.client.getMedia().then(s => this.onMedia(s)).catch(() => undefined);
     }
 
     private updateBands(): void {
@@ -374,6 +388,7 @@ export class VisualizerWidget extends WidgetBase {
         if (this._running || this._covered) return;
         this._running = true;
         this._lastDraw = 0;
+        this._lastFrameAt = GLib.get_monotonic_time() / 1000;
         // 60 fps follows the compositor's frame clock. A 30 fps cap uses its own timer: skipping frames
         // inside a timeline makes the frame clock spin (measured: ~95 % CPU in gnome-shell).
         if (this.fps >= 60) {
@@ -415,7 +430,31 @@ export class VisualizerWidget extends WidgetBase {
         }
     }
 
+    /**
+     * Every two seconds: a loop that believes it is running but has not drawn for a while is started again.
+     * (A frame clock that stopped ticking, a timer that was dropped: the bars would stay frozen until the widgets
+     * were restarted.) Cheap enough to run always: it only looks at a timestamp.
+     */
+    private watchdog(): void {
+        if (!this.sub || !this._running || this._covered) return;
+        if (GLib.get_monotonic_time() / 1000 - this._lastFrameAt > 1500) {
+            console.warn('Deskpulse: the visualizer stopped drawing; restarting its frame loop');
+            this.stopLoop();
+            this.startLoop();
+        }
+    }
+
+    /** A frame that fails must never end the loop: the timer would be gone while `_running` still says it runs. */
     private onFrame(ms: number): void {
+        this._lastFrameAt = GLib.get_monotonic_time() / 1000;
+        try {
+            this.frame(ms);
+        } catch (e) {
+            if (this._frameErrors++ % 200 === 0) console.error(`Deskpulse visualizer frame failed: ${e instanceof Error ? e.stack : e}`);
+        }
+    }
+
+    private frame(ms: number): void {
         const now = ms / 1000;
         const minGap = this._loopMode === 'timeline' ? 1 / this.fps - 0.002 : 0;
         if (minGap && this._lastDraw && now - this._lastDraw < minGap && now >= this._lastDraw) return;
@@ -546,6 +585,8 @@ export class VisualizerWidget extends WidgetBase {
     }
 
     override destroy(): void {
+        if (this._watchdog) GLib.source_remove(this._watchdog);
+        this._watchdog = 0;
         this.stopLoop();
         this._smallCtx?.$dispose();
         this._smallCtx = null;

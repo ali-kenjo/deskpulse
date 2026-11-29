@@ -386,6 +386,11 @@ export class LayoutManager implements WidgetContext {
         for (const w of this.widgets.values()) w.daemonAvailable();
     }
 
+    /** "Show now playing" was switched: the visualizers subscribe to (or leave) the media topic. */
+    mediaSettingChanged(): void {
+        for (const w of this.widgets.values()) if (w instanceof VisualizerWidget) w.mediaSettingChanged();
+    }
+
     setCovered(): void {
         for (const w of this.widgets.values()) {
             if (!(w instanceof VisualizerWidget)) continue;

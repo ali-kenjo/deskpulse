@@ -30,6 +30,15 @@ type SpectrumOut = (String, Vec<u8>, Vec<u8>, HashMap<String, OwnedVariant>);
 
 pub const TOPICS: [&str; 5] = ["cpu", "ram", "gpu", "net", "media"];
 
+/// How long a background D-Bus query to another service (UPower, NetworkManager, media players) may take.
+/// These run beside the engine loop, never inside it: the loop also dispatches the audio frames.
+const BUS_WAIT: Duration = Duration::from_secs(3);
+/// Wait before a failed public-IP lookup is tried again.
+const IP_RETRY: Duration = Duration::from_secs(30);
+/// Wait before the audio capture is started again after PipeWire went away (doubles up to the maximum).
+const AUDIO_RETRY_MIN: Duration = Duration::from_secs(3);
+const AUDIO_RETRY_MAX: Duration = Duration::from_secs(30);
+
 #[derive(Clone, Debug, Default)]
 pub struct AudioOpts {
     pub source: String,
@@ -69,6 +78,12 @@ pub enum Cmd {
     CapsChanged,
     Latency(Value),
     PublicIp(Option<String>),
+    /// Result of a media poll that ran off the engine loop (None = the players did not answer in time).
+    MediaPolled(Option<(Value, bool)>),
+    /// NetworkManager details for an interface, fetched off the engine loop.
+    NetDetails(String, Value),
+    /// UPower / power-profiles state, read off the engine loop (None = no answer in time).
+    Power(Option<PowerState>),
     Shutdown,
 }
 
@@ -115,20 +130,32 @@ struct Engine {
     last: HashMap<&'static str, Instant>,
     last_procs: Option<Instant>,
     power: PowerState,
+    power_known: bool,
+    power_busy: bool,
     last_power: Option<Instant>,
-    media: Media,
+    media: Arc<tokio::sync::Mutex<Media>>,
+    media_busy: bool,
     last_media: Option<Instant>,
     alerts: alerts::Engine,
     net_details: Value,
+    net_details_iface: Option<String>,
+    net_busy: bool,
     last_net_details: Option<Instant>,
     latency: Value,
     last_latency: Option<Instant>,
     public_ip: Option<String>,
     ip_sig: String,
+    /// (lookup enabled, lookup url) as last applied; a change forces a new lookup.
+    ip_cfg: (bool, String),
+    ip_busy: bool,
+    ip_retry: Option<Instant>,
     audio: Option<capture::Handle>,
     audio_rx: UnboundedReceiver<capture::Event>,
     audio_tx: UnboundedSender<capture::Event>,
     audio_unavailable: bool,
+    /// When the capture thread is started again after PipeWire went away, and how long to wait next time.
+    audio_retry: Option<Instant>,
+    audio_retry_delay: Duration,
     last_flush: Instant,
     last_static_gpu: String,
     last_snapshot_procs: Value,
@@ -150,20 +177,30 @@ pub async fn run(args: EngineArgs) {
         last: HashMap::new(),
         last_procs: None,
         power: PowerState::default(),
+        power_known: false,
+        power_busy: false,
         last_power: None,
-        media: Media::default(),
+        media: Arc::new(tokio::sync::Mutex::new(Media::default())),
+        media_busy: false,
         last_media: None,
         alerts: alerts::Engine::new(),
         net_details: Value::Null,
+        net_details_iface: None,
+        net_busy: false,
         last_net_details: None,
         latency: Value::Null,
         last_latency: None,
         public_ip: None,
         ip_sig: String::new(),
+        ip_cfg: (false, crate::config::Config::default().public_ip_url),
+        ip_busy: false,
+        ip_retry: None,
         audio: None,
         audio_rx,
         audio_tx,
         audio_unavailable: false,
+        audio_retry: None,
+        audio_retry_delay: AUDIO_RETRY_MIN,
         last_flush: Instant::now(),
         last_static_gpu: String::new(),
         last_snapshot_procs: Value::Null,
@@ -211,8 +248,8 @@ impl Engine {
         let pw_sock = std::env::var("XDG_RUNTIME_DIR").map(|d| std::path::Path::new(&d).join("pipewire-0").exists()).unwrap_or(false);
         let inputs = caps::CapInputs {
             networkmanager: self.net_details["available"].as_bool().unwrap_or(true),
-            upower: self.power.upower_ok || self.last_power.is_none(),
-            power_profiles: self.power.profiles_ok || self.last_power.is_none(),
+            upower: self.power.upower_ok || !self.power_known,
+            power_profiles: self.power.profiles_ok || !self.power_known,
             pipewire: pw_sock && !self.audio_unavailable,
             usage_db: self.a.shared.usage.lock().unwrap().is_some(),
             icmp_ok: caps::icmp_allowed(),
@@ -277,7 +314,12 @@ impl Engine {
             let wait = self.next_wait();
             tracing::trace!(?wait, "loop");
             let has_audio = self.subs.values().any(|s| s.opts.audio.is_some());
+            let audio_retry_in = self.audio_retry.map(|t| t.saturating_duration_since(Instant::now()));
             tokio::select! {
+                _ = tokio::time::sleep(audio_retry_in.unwrap_or(Duration::from_secs(3600))), if audio_retry_in.is_some() => {
+                    self.audio_retry = None;
+                    self.update_audio();
+                }
                 cmd = self.a.cmd_rx.recv() => {
                     let Some(cmd) = cmd else { break };
                     if !self.handle(cmd).await { break; }
@@ -308,7 +350,7 @@ impl Engine {
                 self.next_id += 1;
                 self.subs.insert(id.clone(), Sub { id: id.clone(), sender, opts, last_audio: None, idle_sent: false });
                 if was_idle {
-                    self.prime().await;
+                    self.prime();
                 }
                 self.update_audio();
                 let _ = reply.send(id);
@@ -330,6 +372,15 @@ impl Engine {
             Cmd::ConfigChanged => {
                 let cfg = self.a.shared.config.lock().unwrap().clone();
                 self.alerts.configure(&cfg.alerts);
+                let ip_cfg = (cfg.public_ip, cfg.public_ip_url.clone());
+                if ip_cfg != self.ip_cfg {
+                    // Switching the lookup on again or pointing it at another service must ask again,
+                    // even when the connection itself did not change.
+                    self.ip_cfg = ip_cfg;
+                    self.ip_sig.clear();
+                    self.ip_retry = None;
+                    self.public_ip = None;
+                }
                 if !cfg.public_ip {
                     self.public_ip = None;
                 }
@@ -352,7 +403,44 @@ impl Engine {
                 }
             }
             Cmd::Latency(v) => self.latency = v,
-            Cmd::PublicIp(ip) => self.public_ip = ip,
+            Cmd::PublicIp(ip) => {
+                self.ip_busy = false;
+                if !self.a.shared.config.lock().unwrap().public_ip {
+                    self.public_ip = None;
+                } else if ip.is_some() {
+                    self.public_ip = ip;
+                    self.ip_retry = None;
+                } else {
+                    // The lookup failed (offline, DNS not ready right after connecting): try again later
+                    // and keep showing the last known address meanwhile.
+                    self.ip_retry = Some(Instant::now() + IP_RETRY);
+                }
+            }
+            Cmd::MediaPolled(res) => {
+                self.media_busy = false;
+                if let Some((state, changed)) = res {
+                    self.apply_media(state, changed).await;
+                }
+            }
+            Cmd::NetDetails(iface, v) => {
+                self.net_busy = false;
+                self.net_details = v;
+                self.net_details_iface = Some(iface);
+            }
+            Cmd::Power(res) => {
+                self.power_busy = false;
+                if let Some(p) = res {
+                    let changed = !self.power_known || p.upower_ok != self.power.upower_ok || p.profiles_ok != self.power.profiles_ok;
+                    self.power = p;
+                    self.power_known = true;
+                    if changed {
+                        self.refresh_caps();
+                        if let Some(em) = self.emitter() {
+                            let _ = Iface::capabilities_changed(&em).await;
+                        }
+                    }
+                }
+            }
             Cmd::Shutdown => return false,
         }
         true
@@ -372,8 +460,8 @@ impl Engine {
     }
 
     /// First subscriber after idle: take a baseline so the first delta is short and meaningful.
-    async fn prime(&mut self) {
-        self.refresh_power().await;
+    fn prime(&mut self) {
+        self.refresh_power();
         if self.mock.is_none() {
             let _ = self.cpu.sample(false, self.on_battery(), None);
             let _ = self.net.sample("auto");
@@ -385,12 +473,20 @@ impl Engine {
         self.last_media = None;
     }
 
-    async fn refresh_power(&mut self) {
-        if let Some(sys) = &self.a.system {
-            let p = power::read(sys).await;
-            self.power = p;
-        }
+    /// Ask UPower / power-profiles-daemon in the background: a service that does not answer must never
+    /// stall the engine (it also dispatches the audio frames). The answer arrives as `Cmd::Power`.
+    fn refresh_power(&mut self) {
         self.last_power = Some(Instant::now());
+        if self.power_busy {
+            return;
+        }
+        let Some(sys) = self.a.system.clone() else { return };
+        self.power_busy = true;
+        let tx = self.a.cmd_tx.clone();
+        tokio::spawn(async move {
+            let p = tokio::time::timeout(BUS_WAIT, power::read(&sys)).await.ok();
+            let _ = tx.send(Cmd::Power(p));
+        });
     }
 
     // ------------------------------------------------------------ audio
@@ -421,15 +517,35 @@ impl Engine {
         }
     }
 
+    /// Capture works again after it had been reported unavailable.
+    async fn audio_is_back(&mut self) {
+        self.audio_retry_delay = AUDIO_RETRY_MIN;
+        if self.audio_unavailable {
+            self.audio_unavailable = false;
+            self.refresh_caps();
+            if let Some(em) = self.emitter() {
+                let _ = Iface::capabilities_changed(&em).await;
+            }
+        }
+    }
+
     async fn handle_audio(&mut self, ev: capture::Event) {
         match ev {
-            capture::Event::Frame(key, frame) => self.dispatch_frame(&key, &frame, false).await,
+            capture::Event::Frame(key, frame) => {
+                if self.audio_unavailable {
+                    self.audio_is_back().await;
+                }
+                self.dispatch_frame(&key, &frame, false).await
+            }
             capture::Event::Active(key, false) => {
                 let zero = Frame { bands: [0.0; dsp::BANDS], left: Some([0.0; dsp::BANDS]), right: Some([0.0; dsp::BANDS]), levels: Default::default(), auto_gain: 1.0, silent: true };
                 self.dispatch_frame(&key, &zero, true).await;
             }
             capture::Event::Active(_, true) => {}
             capture::Event::Devices(list) => {
+                if self.audio_unavailable {
+                    self.audio_is_back().await;
+                }
                 *self.a.shared.devices.lock().unwrap() = list;
                 if let Some(em) = self.emitter() {
                     let _ = Iface::audio_devices_changed(&em).await;
@@ -438,6 +554,9 @@ impl Engine {
             capture::Event::Unavailable(_) => {
                 self.audio_unavailable = true;
                 self.audio = None;
+                // PipeWire may only be restarting: try again, slowly, as long as someone wants the sound.
+                self.audio_retry = Some(Instant::now() + self.audio_retry_delay);
+                self.audio_retry_delay = (self.audio_retry_delay * 2).min(AUDIO_RETRY_MAX);
                 self.refresh_caps();
                 if let Some(em) = self.emitter() {
                     let _ = Iface::capabilities_changed(&em).await;
@@ -515,7 +634,7 @@ impl Engine {
         let mut vals: HashMap<&str, Value> = HashMap::new();
 
         if self.last_power.is_none_or(|l| l.elapsed() > Duration::from_secs(5)) {
-            self.refresh_power().await;
+            self.refresh_power();
         }
         let due = |this: &Engine, t: &'static str| -> bool {
             match (this.topic_interval(t), this.last.get(t)) {
@@ -588,7 +707,7 @@ impl Engine {
             inputs.net_connected = Some(v["connected"].as_bool().unwrap_or(false));
             if self.mock.is_none() {
                 self.record_usage(&cfg);
-                self.refresh_net_extras(&mut v, &cfg).await;
+                self.refresh_net_extras(&mut v, &cfg);
             }
             vals.insert("net", v);
             self.last.insert("net", now);
@@ -624,8 +743,6 @@ impl Engine {
             if let Some(em) = self.emitter() {
                 let _ = Iface::snapshot(&em, snap).await;
             }
-            let secs = self.last.values().next().map(|_| now).unwrap_or(now);
-            let _ = secs;
             let alerts_now = self.alerts.feed(&inputs, monotonic_secs());
             if let Some(em) = self.emitter() {
                 for a in alerts_now {
@@ -664,20 +781,32 @@ impl Engine {
         }
     }
 
-    async fn refresh_net_extras(&mut self, v: &mut Value, cfg: &Config) {
+    fn refresh_net_extras(&mut self, v: &mut Value, cfg: &Config) {
         let primary = v["primary"].as_str().map(String::from);
         let expanded = self.any_expanded(&["net"]);
-        if let (Some(p), Some(sys)) = (&primary, &self.a.system)
-            && self.last_net_details.is_none_or(|l| l.elapsed() > Duration::from_secs(4)) {
-                self.net_details = nm::details(sys, p).await;
-                self.last_net_details = Some(Instant::now());
-            }
-        let mut details = self.net_details.clone();
+        // NetworkManager is asked in the background; the answer arrives as `Cmd::NetDetails`.
+        if let (Some(p), Some(sys)) = (&primary, self.a.system.clone())
+            && !self.net_busy
+            && (self.last_net_details.is_none_or(|l| l.elapsed() > Duration::from_secs(4)) || self.net_details_iface.as_ref() != Some(p))
+        {
+            self.last_net_details = Some(Instant::now());
+            self.net_busy = true;
+            let (tx, iface) = (self.a.cmd_tx.clone(), p.clone());
+            tokio::spawn(async move {
+                let d = tokio::time::timeout(BUS_WAIT, nm::details(&sys, &iface)).await.unwrap_or_else(|_| {
+                    json!({ "available": false, "reason": "NetworkManager did not answer in time", "hint": "Details return once NetworkManager responds again." })
+                });
+                let _ = tx.send(Cmd::NetDetails(iface, d));
+            });
+        }
+        // Details of another interface (the connection just changed) are not shown.
+        let mut details = if self.net_details_iface.is_some() && self.net_details_iface == primary { self.net_details.clone() } else { Value::Null };
         if details.is_null() || details["available"] == false {
             // Without NetworkManager fall back to sysfs/getifaddrs for the basics.
             if let Some(p) = &primary {
                 let (v4, v6) = crate::collect::net::addresses(p);
-                details = json!({ "available": details["available"].as_bool().unwrap_or(false), "reason": details["reason"], "hint": details["hint"], "iface": p, "ipv4": v4, "ipv6": v6, "gateway": v["gateway"] });
+                // Not asked yet (answer pending) is not the same as unavailable.
+                details = json!({ "available": details["available"].as_bool().unwrap_or(self.a.system.is_some()), "reason": details["reason"], "hint": details["hint"], "iface": p, "ipv4": v4, "ipv6": v6, "gateway": v["gateway"] });
             }
         }
         // Privacy-sensitive fields are always sent; the extension hides them in privacy mode.
@@ -703,11 +832,15 @@ impl Engine {
         }
         v["latency"] = self.latency.clone();
 
-        // Public IP: only when opted in, refreshed on connection change or on request.
+        // Public IP: only when opted in; asked again when the connection or the lookup setting changes,
+        // on request, and some time after a failed lookup.
         if cfg.public_ip {
             let sig = format!("{}|{}", primary.clone().unwrap_or_default(), v["gateway"].as_str().unwrap_or(""));
-            if sig != self.ip_sig && primary.is_some() {
+            let retry_due = self.ip_retry.is_some_and(|t| Instant::now() >= t);
+            if !self.ip_busy && primary.is_some() && (sig != self.ip_sig || retry_due) {
                 self.ip_sig = sig;
+                self.ip_retry = None;
+                self.ip_busy = true;
                 let url = cfg.public_ip_url.clone();
                 let tx = self.a.cmd_tx.clone();
                 tokio::task::spawn_blocking(move || {
@@ -716,9 +849,6 @@ impl Engine {
             }
         }
         v["public_ip"] = json!(self.public_ip);
-        if let Some(sys) = &self.a.system {
-            let _ = sys;
-        }
     }
 
     async fn tick_media(&mut self) {
@@ -731,11 +861,26 @@ impl Engine {
             return;
         }
         self.last_media = Some(Instant::now());
+        if let Some(m) = &self.mock {
+            let (state, changed) = (m.media(), self.last_media_changed_mock());
+            self.apply_media(state, changed).await;
+            return;
+        }
+        // Players are other people's processes: one that is frozen must not stall the engine, which also
+        // sends the audio frames. The poll runs beside the loop and its result comes back as a command.
+        if self.media_busy {
+            return;
+        }
+        self.media_busy = true;
         let fetch = self.a.shared.config.lock().unwrap().fetch_remote_art;
-        let (state, changed) = match &self.mock {
-            Some(m) => (m.media(), self.last_media_changed_mock()),
-            None => self.media.poll(&self.a.conn, fetch).await,
-        };
+        let (media, conn, tx) = (self.media.clone(), self.a.conn.clone(), self.a.cmd_tx.clone());
+        tokio::spawn(async move {
+            let res = tokio::time::timeout(BUS_WAIT * 2, async { media.lock().await.poll(&conn, fetch).await }).await.ok();
+            let _ = tx.send(Cmd::MediaPolled(res));
+        });
+    }
+
+    async fn apply_media(&mut self, state: Value, changed: bool) {
         *self.a.shared.media.lock().unwrap() = state.clone();
         if changed
             && let Some(em) = self.emitter() {

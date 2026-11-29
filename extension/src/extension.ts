@@ -89,6 +89,7 @@ export default class DeskpulseExtension extends Extension {
                 this._syncAlertSubscription();
             },
         );
+        prefs.onChanged(['media-enabled'], () => layout.mediaSettingChanged());
         prefs.onChanged(['edit-mode'], () => edit.setEditMode(prefs.bool('edit-mode')));
         prefs.onChanged(['edit-shortcut'], () => this._bindShortcut());
         this._bindShortcut();
@@ -146,17 +147,22 @@ export default class DeskpulseExtension extends Extension {
         const p = this._prefs;
         const c = this._client;
         if (!p || !c) return;
-        let alerts: unknown = null;
+        // Every rule is always sent with an explicit "enabled": the daemon must never be left with rules
+        // that an earlier message switched off.
+        let custom: Record<string, Record<string, unknown> | undefined> = {};
         const raw = p.str('alert-rules-json');
         if (raw) {
             try {
-                alerts = JSON.parse(raw);
+                const parsed: unknown = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') custom = parsed as typeof custom;
             } catch {
-                alerts = null;
+                custom = {};
             }
         }
-        if (!p.bool('alerts-enabled')) {
-            alerts = {cpu_temp: {enabled: false}, gpu_temp: {enabled: false}, ram_pct: {enabled: false}, swap_pct: {enabled: false}, cpu_high: {enabled: false}, net_lost: {enabled: false}};
+        const on = p.bool('alerts-enabled');
+        const alerts: Record<string, unknown> = {};
+        for (const k of ['cpu_temp', 'gpu_temp', 'ram_pct', 'swap_pct', 'cpu_high', 'net_lost']) {
+            alerts[k] = {...(custom[k] ?? {}), enabled: on && custom[k]?.['enabled'] !== false};
         }
         c.setConfig({
             poll_mode: p.str('poll-mode'),

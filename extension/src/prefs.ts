@@ -92,6 +92,9 @@ const OPTIONS: Record<WidgetType, OptSpec[]> = {
     ],
 };
 
+/** The variant a design starts with when none was chosen. */
+const DESIGN_VARIANTS: Record<string, string> = {pillars: 'rise', silk: 'single', halo: 'spokes', aurora: 'card'};
+
 const TYPE_TITLES: Record<WidgetType, string> = {
     cpu: 'CPU', ram: 'RAM', gpu: 'GPU', clock: 'Time & Date', visualizer: 'Sound', network: 'Network',
 };
@@ -207,8 +210,7 @@ class LayoutEditor {
         rec.opts[key] = value;
         // Structural options come with sensible defaults for the chosen design.
         if (key === 'design') {
-            const defaults: Record<string, string> = {pillars: 'rise', silk: 'single', halo: 'spokes', aurora: 'card'};
-            rec.opts['variant'] = defaults[String(value)] ?? 'rise';
+            rec.opts['variant'] = DESIGN_VARIANTS[String(value)] ?? 'rise';
             if (value === 'halo') rec.opts['color-mode'] = 'album';
             if (value === 'aurora') delete rec.opts['edge'];
             const dim = ({pillars: [328, 144], silk: [328, 144], halo: [360, 360], aurora: [328, 144]} as Record<string, [number, number]>)[String(value)];
@@ -364,7 +366,9 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         recs.forEach((rec, i) => {
             const exp = new Adw.ExpanderRow({title: `${_(TYPE_TITLES[type])} ${recs.length > 1 ? i + 1 : ''}`.trim(), subtitle: rec.id});
             for (const spec of [...OPTIONS[type], ...COMMON]) {
-                const cur = rec.opts[spec.key] ?? spec.def;
+                // A visualizer without an explicit variant uses its design's own default, not the first in the list.
+                const def = spec.key === 'variant' && type === 'visualizer' ? (DESIGN_VARIANTS[String(rec.opts['design'] ?? 'pillars')] ?? spec.def) : spec.def;
+                const cur = rec.opts[spec.key] ?? def;
                 switch (spec.kind) {
                 case 'bool':
                     exp.add_row(mkSwitch(spec.label, spec.subtitle, !!cur, v => editor.setOpt(rec.id, spec.key, v)));
@@ -441,7 +445,20 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         const u = new Adw.PreferencesGroup({title: _('Data usage')});
         u.add(mkSwitch('Keep daily and monthly totals', 'Stored in ~/.local/state/deskpulse/', prefs.bool('usage-enabled'), v => prefs.setBool('usage-enabled', v)));
         u.add(mkSpin('Monthly cycle starts on day', undefined, prefs.int('usage-cycle-day'), 1, 28, 1, v => prefs.gs.set_int('usage-cycle-day', Math.round(v))));
+        // Erasing is permanent: the first click only asks, the second one erases (as in the Network widget).
+        let armed = 0;
         u.add(actionRow('Reset data usage', 'Erase all stored totals. This cannot be undone.', 'Reset', b => {
+            if (!armed) {
+                b.label = _('Click again to erase');
+                armed = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
+                    armed = 0;
+                    b.label = _('Reset');
+                    return GLib.SOURCE_REMOVE;
+                });
+                return;
+            }
+            GLib.source_remove(armed);
+            armed = 0;
             void daemonCall('ResetUsage', new GLib.Variant('(s)', ['usage']), '()').then(() => (b.label = _('Done'))).catch(() => (b.label = _('Daemon not running')));
         }));
         page.add(u);

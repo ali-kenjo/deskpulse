@@ -27,8 +27,10 @@ pub fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() && i + 2 <= (b.len() - 1)
-            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+        // `get` is None when the two bytes cut a multi-byte character in half: that "%" is plain text.
+        if b[i] == b'%'
+            && let Some(hex) = s.get(i + 1..i + 3)
+            && let Ok(v) = u8::from_str_radix(hex, 16) {
                 out.push(v);
                 i += 3;
                 continue;
@@ -102,6 +104,10 @@ mod tests {
         assert_eq!(percent_decode("/a%20b/c%2Fd"), "/a b/c/d");
         assert_eq!(percent_decode("plain"), "plain");
         assert_eq!(percent_decode("100%"), "100%");
+        // A "%" in front of non-ASCII text is not an escape and must not panic.
+        assert_eq!(percent_decode("/music/50%aé.png"), "/music/50%aé.png");
+        assert_eq!(percent_decode("%é"), "%é");
+        assert_eq!(percent_decode("a%2"), "a%2");
     }
 
     #[test]

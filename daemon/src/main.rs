@@ -146,7 +146,7 @@ async fn serve(root: root::Root, mock: bool) -> zbus::Result<()> {
         mock,
     });
     let conn_for_iface = zbus::Connection::session().await?;
-    let iface = dbus::Iface { tx: cmd_tx.clone(), shared: shared.clone(), conn: conn_for_iface.clone() };
+    let iface = dbus::Iface { tx: cmd_tx.clone(), shared: shared.clone(), conn: conn_for_iface.clone(), rt: tokio::runtime::Handle::current() };
     conn_for_iface.object_server().at(consts::OBJECT_PATH, iface).await?;
     conn_for_iface.request_name(consts::BUS_NAME).await?;
     let system = zbus::Connection::system().await.ok();

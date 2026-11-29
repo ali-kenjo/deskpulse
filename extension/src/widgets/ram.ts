@@ -22,6 +22,7 @@ export class RamWidget extends WidgetBase {
     private _hwBox!: St.BoxLayout;
     private _slotMap!: St.DrawingArea;
     private _hwButtonMsg: St.Label | null = null;
+    private _usableRow: St.Label | null = null;
     private _hw: Json | null = null;
 
     constructor(ctx: WidgetContext, rec: WidgetRecord) {
@@ -161,6 +162,7 @@ export class RamWidget extends WidgetBase {
         this._hw = hw;
         this._hwBox.destroy_all_children();
         this._hwButtonMsg = null;
+        this._usableRow = null;
         if (!hw['available']) {
             this._hwBox.add_child(lbl(String(hw['reason'] ?? this.ctx._('Not available')), 'dp-small dp-dim', {x_expand: true}));
             this._hwBox.add_child(lbl(String(hw['hint'] ?? ''), 'dp-tiny dp-faint'));
@@ -172,10 +174,12 @@ export class RamWidget extends WidgetBase {
             return;
         }
         const mode = hw['channel_mode'] as string | null;
-        const installed = hw['installed_bytes'] as number;
-        const total = (this._data['total'] as number | undefined) ?? 0;
         const add = (k: string, v: string) => this._hwBox.add_child(statRow(k, v).row);
-        add(this.ctx._('Installed / usable'), `${F.gib(installed)} / ${F.gib(total)}`);
+        // "Usable" is the live MemTotal, which only arrives with the first snapshot: the value is kept up to date there.
+        const usable = statRow(this.ctx._('Installed / usable'));
+        this._usableRow = usable.value;
+        this._hwBox.add_child(usable.row);
+        this.refreshUsable();
         if (hw['max_capacity']) add(this.ctx._('Board maximum'), F.gib(hw['max_capacity'] as number, 0));
         if (mode) add(this.ctx._('Channel mode'), `${mode} (${this.ctx._('worked out from')} ${hw['channel_mode_basis']})`);
         for (const s of (hw['slots'] as Json[]) ?? []) {
@@ -188,6 +192,12 @@ export class RamWidget extends WidgetBase {
             if (s['serial']) add(this.ctx._('Serial'), this.privacy(String(s['serial'])));
         }
         this._slotMap?.queue_repaint();
+    }
+
+    private refreshUsable(): void {
+        const installed = this._hw?.['installed_bytes'] as number | undefined;
+        const total = this._data['total'] as number | undefined;
+        if (this._usableRow && installed !== undefined) this._usableRow.text = `${F.gib(installed)} / ${total ? F.gib(total) : '–'}`;
     }
 
     private async readDetails(): Promise<void> {
@@ -234,6 +244,7 @@ export class RamWidget extends WidgetBase {
         set('zswap', zs?.['enabled'] ? F.bytes(zs['stored'] as number) : this.ctx._('Off'));
         const psi = (r['psi'] as Json | null)?.['some'] as Json | undefined;
         set('psi', psi ? `${F.num(psi['avg10'] as number, 2)}%` : this.ctx._('Not available'));
+        this.refreshUsable();
         if (this._hw && (this._hw['installed_bytes'] as number) > 0 && this._hwBox.get_n_children() < 2) this.onStaticInfo();
     }
 
