@@ -7,6 +7,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export SECS=${1:-20} ROOT
 INNER=$(mktemp --suffix=.sh)
+trap 'rm -f "$INNER"' EXIT
 cat > "$INNER" <<'INNER_EOF'
 D="gdbus call --session --dest local.deskpulse.Devtools --object-path /local/deskpulse/Devtools --method local.deskpulse.Devtools"
 ev() { $D.Eval "$1" >/dev/null; }
@@ -15,6 +16,7 @@ DPID=$(pgrep -n -x deskpulsed)
 ( echo "create-node adapter { factory.name=support.null-audio-sink node.name=deskpulse-test media.class=Audio/Sink object.linger=false audio.position=[FL FR] node.description=Deskpulse-test }"; sleep $((SECS * 12 + 30)) ) | pw-cli >/dev/null 2>&1 &
 sleep 1
 TONE=$(mktemp --suffix=.wav)
+trap 'rm -f "$TONE"' EXIT
 python3 - "$TONE" "$((SECS * 12 + 20))" <<PY
 import sys, wave, struct, math
 w = wave.open(sys.argv[1], "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
@@ -23,7 +25,7 @@ w.writeframes(b"".join(struct.pack("<hh", int(9000 * math.sin(2 * math.pi * 220 
 PY
 pw-play --target deskpulse-test "$TONE" &
 set_viz() { # design variant w h
-  ev "(()=>{const d=globalThis.__deskpulse; const w=[...d.layout.widgets.values()].find(x=>x.record.type==='visualizer'); const rec=w.record; const copy={...rec, w:$3, h:$4, opts:{...rec.opts, design:'$1', variant:'$2', source:'sink:deskpulse-test', fps:${FPS:-60}}; d.layout.removeWidget(rec.id,false); d.layout.addWidget(copy); return 'ok'})()"
+  ev "(()=>{const d=globalThis.__deskpulse; const w=[...d.layout.widgets.values()].find(x=>x.record.type==='visualizer'); const rec=w.record; const copy={...rec, w:$3, h:$4, opts:{...rec.opts, design:'$1', variant:'$2', source:'sink:deskpulse-test', fps:${FPS:-60}}}; d.layout.removeWidget(rec.id,false); d.layout.addWidget(copy); return 'ok'})()"
 }
 measure() {
   sleep 3

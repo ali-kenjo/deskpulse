@@ -2,15 +2,19 @@
 //! the optional public-IP lookup. Both can be switched off in settings.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::time::Duration;
 
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(6)))
-        .max_redirects(3)
-        .user_agent("deskpulsed")
-        .build()
-        .into()
+fn agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(6)))
+            .max_redirects(3)
+            .user_agent("deskpulsed")
+            .build()
+            .into()
+    })
 }
 
 fn fnv1a(s: &str) -> u64 {
@@ -44,11 +48,12 @@ pub fn percent_decode(s: &str) -> String {
 /// Resolve an `mpris:artUrl` to a local file. `file://` is used in place; `https://` is fetched
 /// into the cache (only when `fetch_remote` is on).
 pub fn resolve_art(url: &str, fetch_remote: bool) -> Option<PathBuf> {
-    if let Some(path) = url.strip_prefix("file://") {
+    if let Some(rest) = url.strip_prefix("file://") {
+        let path = rest.strip_prefix("localhost").filter(|p| p.starts_with('/')).unwrap_or(rest);
         let p = PathBuf::from(percent_decode(path));
         return p.is_file().then_some(p);
     }
-    if !fetch_remote || !(url.starts_with("https://") || url.starts_with("http://")) {
+    if !fetch_remote || !url.starts_with("https://") {
         return None;
     }
     let dir = crate::root::cache_dir().join("art");

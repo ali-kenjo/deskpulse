@@ -17,15 +17,33 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config clang libclang-dev \
-            libudev-dev libpipewire-0.3-dev libspa-0.2-dev nodejs npm gettext dbus libglib2.0-bin rustup dpkg-dev gzip
+            libudev-dev libpipewire-0.3-dev libspa-0.2-dev nodejs npm gettext dbus libglib2.0-bin rustup dpkg-dev gzip shellcheck
           rustup default stable
       - uses: actions/checkout@v4
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            daemon/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('daemon/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Cache npm dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('extension/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
       - name: Lint
         run: make lint
       - name: Test
         run: make test
-      - name: Build the .deb
-        run: make deb
+      - name: Build & verify the .deb
+        run: |
+          make deb
+          dpkg-deb --info dist/deskpulse_*.deb
+          dpkg-deb --contents dist/deskpulse_*.deb
       - uses: actions/upload-artifact@v4
         with:
           name: deskpulse-deb
@@ -41,7 +59,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: deskpulse-deb
+      - name: Verify tag matches package version and generate SHA256SUMS
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          DEB_FILE="deskpulse_${TAG_VER}_amd64.deb"
+          test -f "$DEB_FILE" || { echo "Tag v${TAG_VER} does not match built package"; ls -la; exit 1; }
+          sha256sum "$DEB_FILE" > SHA256SUMS
+          cat SHA256SUMS
       - name: Attach the package to the release
         uses: softprops/action-gh-release@v2
         with:
-          files: '*.deb'
+          files: |
+            *.deb
+            SHA256SUMS

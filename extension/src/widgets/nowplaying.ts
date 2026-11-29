@@ -1,5 +1,6 @@
 /** Now-playing panel: cover, title, artist, album, progress and transport controls. */
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import type {Json} from '../daemonClient.js';
@@ -28,7 +29,9 @@ export function mediaControls(ctx: WidgetContext, getState: () => Json): {box: S
     const update = (s: Json) => {
         const playing = s['status'] === 'Playing';
         (play.child as St.Icon).icon_name = playing ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
-        prev.reactive = next.reactive = !!s['can_prev'];
+        prev.reactive = !!s['can_prev'];
+        next.reactive = !!s['can_next'];
+        play.reactive = !!s['present'];
         prev.opacity = s['can_prev'] ? 255 : 90;
         next.opacity = s['can_next'] ? 255 : 90;
         play.opacity = s['present'] ? 255 : 90;
@@ -104,8 +107,12 @@ export class NowPlaying {
         this._artist.text = present ? String(s['artist'] ?? '') : '';
         this._album.text = present ? String(s['album'] ?? '') : '';
         const art = s['art_path'] as string | null | undefined;
-        if (art) this._cover.set_style(`border-radius: 14px; background-image: url("file://${art}"); background-size: cover;`);
-        else this._cover.set_style('border-radius: 14px; background-color: rgba(128,128,128,0.25);');
+        if (art) {
+            const uri = Gio.File.new_for_path(art).get_uri().replace(/"/g, '%22');
+            this._cover.set_style(`border-radius: 14px; background-image: url("${uri}"); background-size: cover;`);
+        } else {
+            this._cover.set_style('border-radius: 14px; background-color: rgba(128,128,128,0.25);');
+        }
         this._controls.update(s);
         this.tick();
     }

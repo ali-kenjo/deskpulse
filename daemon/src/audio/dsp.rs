@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 pub const FFT_SIZE: usize = 2048;
 pub const BANDS: usize = 64;
+pub const WAVEFORM_LEN: usize = 128;
 pub const F_MIN: f32 = 30.0;
 pub const F_MAX: f32 = 16000.0;
 const DB_FLOOR: f32 = -78.0;
@@ -29,9 +30,15 @@ pub struct Frame {
     pub bands: [f32; BANDS],
     pub left: Option<[f32; BANDS]>,
     pub right: Option<[f32; BANDS]>,
+    /// Zero-crossing-stabilized time-domain PCM waveform (-1..1), mono mix.
+    pub waveform: [f32; WAVEFORM_LEN],
+    pub waveform_left: Option<[f32; WAVEFORM_LEN]>,
+    pub waveform_right: Option<[f32; WAVEFORM_LEN]>,
     pub levels: Levels,
-    /// Gain the automatic sensitivity would apply.
+    /// Gain the automatic sensitivity would apply to spectrum bands.
     pub auto_gain: f32,
+    /// Gain the automatic sensitivity would apply to time-domain waveforms.
+    pub wave_gain: f32,
     pub silent: bool,
 }
 
@@ -59,11 +66,13 @@ pub struct Analyzer {
     right: Vec<f32>,
     scratch_in: Vec<f32>,
     spectrum: Vec<realfft::num_complex::Complex<f32>>,
+    mag_buf: Vec<f32>,
     prev_mag: Vec<f32>,
     flux_hist: Vec<f32>,
     beat_env: f32,
     since_beat: f32,
     agc_ref: f32,
+    wave_agc_ref: f32,
     edges: [f32; BANDS + 1],
     tilt: [f32; BANDS],
     last_len: usize,
@@ -71,12 +80,14 @@ pub struct Analyzer {
 
 impl Analyzer {
     pub fn new(sample_rate: f32) -> Self {
+        let sample_rate = if sample_rate.is_finite() && sample_rate >= 4000.0 { sample_rate } else { 48000.0 };
         let mut planner = RealFftPlanner::<f32>::new();
         let fft = planner.plan_fft_forward(FFT_SIZE);
         let window: Vec<f32> = (0..FFT_SIZE)
             .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (FFT_SIZE as f32 - 1.0)).cos())
             .collect();
         let spectrum = fft.make_output_vec();
+        let mag_len = spectrum.len();
         let edges = band_edges();
         let mut tilt = [0.0; BANDS];
         for (i, t) in tilt.iter_mut().enumerate() {
@@ -92,11 +103,13 @@ impl Analyzer {
             right: vec![0.0; FFT_SIZE],
             scratch_in: vec![0.0; FFT_SIZE],
             spectrum,
+            mag_buf: vec![0.0; mag_len],
             prev_mag: vec![0.0; FFT_SIZE / 2 + 1],
             flux_hist: Vec::with_capacity(64),
             beat_env: 0.0,
             since_beat: 1.0,
             agc_ref: 0.5,
+            wave_agc_ref: 0.25,
             edges,
             tilt,
             last_len: 0,
@@ -130,7 +143,7 @@ impl Analyzer {
     }
 
     #[allow(clippy::needless_range_loop)] // windowing two parallel buffers
-    fn magnitudes(&mut self, which: u8) -> Vec<f32> {
+    fn compute_magnitudes(&mut self, which: u8) {
         let src = match which {
             0 => &self.mono,
             1 => &self.left,
@@ -142,17 +155,68 @@ impl Analyzer {
         let _ = self.fft.process(&mut self.scratch_in, &mut self.spectrum);
         // Amplitude normalisation: a full-scale sine → 1.0 (Hann coherent gain 0.5).
         let norm = 2.0 / (FFT_SIZE as f32 * 0.5);
-        self.spectrum.iter().map(|c| c.norm() * norm).collect()
+        for (dst, c) in self.mag_buf.iter_mut().zip(self.spectrum.iter()) {
+            *dst = c.norm() * norm;
+        }
+    }
+
+    /// Find a rising zero-crossing in the second-to-last quarter of the PCM buffer so oscilloscope
+    /// waveforms stay phase-locked instead of jittering erratically across frames.
+    fn waveform_trigger(&self) -> usize {
+        const SPAN: usize = 512; // ~10.7 ms at 48 kHz (1–2 bass cycles)
+        let search_start = FFT_SIZE - SPAN * 2;
+        let search_end = FFT_SIZE - SPAN;
+        let mut armed = false;
+        let mut best: Option<(usize, f32)> = None;
+        for i in search_start..search_end {
+            let a = self.mono[i];
+            let b = self.mono[i + 1];
+            if a < -0.005 {
+                armed = true;
+            }
+            if armed && a <= 0.0 && b > 0.0 {
+                let slope = b - a;
+                if best.is_none_or(|(_, s)| slope > s) {
+                    best = Some((i, slope));
+                }
+                // Take the first clean rising edge once slope is meaningful for low latency.
+                if slope > 0.01 {
+                    return i;
+                }
+            }
+        }
+        best.map(|(i, _)| i).unwrap_or(search_end)
+    }
+
+    /// Downsample 512 time-domain samples starting at `start` into `WAVEFORM_LEN` points.
+    fn extract_waveform(src: &[f32], start: usize) -> [f32; WAVEFORM_LEN] {
+        const STEP: usize = 4; // 512 / 128
+        let mut out = [0.0f32; WAVEFORM_LEN];
+        let base = start.min(src.len().saturating_sub(WAVEFORM_LEN * STEP));
+        for (i, slot) in out.iter_mut().enumerate() {
+            let o = base + i * STEP;
+            let avg = (src[o] + src[o + 1] + src[o + 2] + src[o + 3]) * 0.25;
+            *slot = if avg.is_finite() { avg.clamp(-1.0, 1.0) } else { 0.0 };
+        }
+        out
     }
 
     #[allow(clippy::needless_range_loop)] // the band index addresses edges, tilt and output together
     fn bands_from_mag(&self, mag: &[f32]) -> [f32; BANDS] {
         let bin_hz = self.rate / FFT_SIZE as f32;
         let mut out = [0.0f32; BANDS];
+        if !bin_hz.is_finite() || bin_hz <= 0.0 || mag.is_empty() {
+            return out;
+        }
+        let max_bin = mag.len();
         for i in 0..BANDS {
             let (lo, hi) = (self.edges[i], self.edges[i + 1]);
             let a = (lo / bin_hz).floor() as usize;
-            let b = ((hi / bin_hz).ceil() as usize).min(mag.len() - 1);
+            if a >= max_bin {
+                // Frequency band lies above Nyquist (e.g. 8/16 kHz Bluetooth HFP streams).
+                continue;
+            }
+            let b = ((hi / bin_hz).ceil() as usize).min(max_bin);
             let amp = if b > a + 1 {
                 // Energy mean over the bins that fall into the band.
                 let n = (b - a) as f32;
@@ -161,9 +225,12 @@ impl Analyzer {
                 // Narrow band (below the bin spacing): interpolate at the center frequency.
                 let pos = band_center(i) / bin_hz;
                 let k = pos.floor() as usize;
+                if k >= max_bin {
+                    continue;
+                }
                 let fr = pos - k as f32;
-                let m0 = mag[k.min(mag.len() - 1)];
-                let m1 = mag[(k + 1).min(mag.len() - 1)];
+                let m0 = mag[k];
+                let m1 = mag[(k + 1).min(max_bin - 1)];
                 m0 * (1.0 - fr) + m1 * fr
             };
             let db = 20.0 * amp.max(1e-9).log10() + self.tilt[i];
@@ -174,8 +241,14 @@ impl Analyzer {
 
     fn range_energy(&self, mag: &[f32], f0: f32, f1: f32) -> f32 {
         let bin_hz = self.rate / FFT_SIZE as f32;
+        if !bin_hz.is_finite() || bin_hz <= 0.0 || mag.len() <= 1 {
+            return 0.0;
+        }
         let a = ((f0 / bin_hz) as usize).max(1);
-        let b = ((f1 / bin_hz).ceil() as usize).min(mag.len() - 1).max(a + 1);
+        if a >= mag.len() {
+            return 0.0;
+        }
+        let b = ((f1 / bin_hz).ceil() as usize).min(mag.len()).max(a + 1).min(mag.len());
         let e = mag[a..b].iter().map(|m| m * m).sum::<f32>();
         let amp = e.sqrt();
         let db = 20.0 * amp.max(1e-9).log10();
@@ -198,20 +271,13 @@ impl Analyzer {
         let rms_db = 20.0 * rms_lin.max(1e-9).log10();
         let silent = rms_db < GATE_DBFS;
 
-        let mag = self.magnitudes(0);
-        let mut bands = self.bands_from_mag(&mag);
-        let (mut left, mut right) = (None, None);
-        if stereo {
-            let ml = self.magnitudes(1);
-            let mr = self.magnitudes(2);
-            left = Some(self.bands_from_mag(&ml));
-            right = Some(self.bands_from_mag(&mr));
-        }
+        self.compute_magnitudes(0);
+        let mut bands = self.bands_from_mag(&self.mag_buf);
         let mut levels = Levels {
-            bass: self.range_energy(&mag, 20.0, 150.0),
-            low_mid: self.range_energy(&mag, 150.0, 600.0),
-            high_mid: self.range_energy(&mag, 600.0, 4000.0),
-            treble: self.range_energy(&mag, 4000.0, 16000.0),
+            bass: self.range_energy(&self.mag_buf, 20.0, 150.0),
+            low_mid: self.range_energy(&self.mag_buf, 150.0, 600.0),
+            high_mid: self.range_energy(&self.mag_buf, 600.0, 4000.0),
+            treble: self.range_energy(&self.mag_buf, 4000.0, 16000.0),
             rms: ((rms_db + 60.0) / 60.0).clamp(0.0, 1.0),
             peak: ((20.0 * peak.max(1e-9).log10() + 60.0) / 60.0).clamp(0.0, 1.0),
             beat: 0.0,
@@ -220,11 +286,27 @@ impl Analyzer {
         // Beat: spectral flux of log-compressed magnitudes below 4 kHz with an adaptive threshold.
         let hi = (4000.0 / (self.rate / FFT_SIZE as f32)) as usize;
         let mut flux = 0.0f32;
-        for k in 1..hi.min(mag.len()) {
-            let m = (1.0 + 50.0 * mag[k]).ln();
+        for k in 1..hi.min(self.mag_buf.len()) {
+            let m = (1.0 + 50.0 * self.mag_buf[k]).ln();
             flux += (m - self.prev_mag[k]).max(0.0);
             self.prev_mag[k] = m;
         }
+        let (mut left, mut right) = (None, None);
+        if stereo {
+            self.compute_magnitudes(1);
+            left = Some(self.bands_from_mag(&self.mag_buf));
+            self.compute_magnitudes(2);
+            right = Some(self.bands_from_mag(&self.mag_buf));
+        }
+
+        // Time-domain waveform (mono + optional stereo, using the same trigger point for phase alignment).
+        let trig = self.waveform_trigger();
+        let mut waveform = Self::extract_waveform(&self.mono, trig);
+        let (mut waveform_left, mut waveform_right) = if stereo {
+            (Some(Self::extract_waveform(&self.left, trig)), Some(Self::extract_waveform(&self.right, trig)))
+        } else {
+            (None, None)
+        };
         let mean = if self.flux_hist.is_empty() { 0.0 } else { self.flux_hist.iter().sum::<f32>() / self.flux_hist.len() as f32 };
         let var = if self.flux_hist.is_empty() { 0.0 } else { self.flux_hist.iter().map(|f| (f - mean).powi(2)).sum::<f32>() / self.flux_hist.len() as f32 };
         let thr = mean + 1.4 * var.sqrt() + 0.05;
@@ -250,14 +332,48 @@ impl Analyzer {
         }
         let auto_gain = (0.92 / self.agc_ref).clamp(1.0, 2.4);
 
+        // Waveform AGC: follow recent peak amplitude so quiet material stays visible without hard clipping.
+        let wpeak = waveform.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+        if wpeak > self.wave_agc_ref {
+            self.wave_agc_ref = wpeak;
+        } else {
+            self.wave_agc_ref = (self.wave_agc_ref - dt / 4.0 * 0.35).max(wpeak).max(0.14);
+        }
+        let wave_gain = (0.82 / self.wave_agc_ref).clamp(0.8, 5.0);
+
         if silent {
             bands = [0.0; BANDS];
+            waveform = [0.0; WAVEFORM_LEN];
             levels = Levels::default();
             left = left.map(|_| [0.0; BANDS]);
             right = right.map(|_| [0.0; BANDS]);
+            waveform_left = waveform_left.map(|_| [0.0; WAVEFORM_LEN]);
+            waveform_right = waveform_right.map(|_| [0.0; WAVEFORM_LEN]);
         }
-        Frame { bands, left, right, levels, auto_gain, silent }
+        Frame { bands, left, right, waveform, waveform_left, waveform_right, levels, auto_gain, wave_gain, silent }
     }
+}
+
+/// Resample a time-domain waveform (-1..1) to `n` quantized bytes centered at 128 (0.0 -> 128).
+pub fn quantize_waveform(wave: &[f32; WAVEFORM_LEN], n: usize, gain: f32) -> Vec<u8> {
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(n);
+    let max_idx = (WAVEFORM_LEN - 1) as f32;
+    for i in 0..n {
+        let pos = if n > 1 { i as f32 / (n - 1) as f32 * max_idx } else { 0.0 };
+        let k = (pos.floor() as usize).min(WAVEFORM_LEN - 1);
+        let fr = pos - k as f32;
+        let s0 = wave[k];
+        let s1 = wave[(k + 1).min(WAVEFORM_LEN - 1)];
+        let raw = (s0 * (1.0 - fr) + s1 * fr) * gain;
+        // Soft-knee saturation keeps loud transients musical instead of flat-topping.
+        let shaped = raw.tanh();
+        let byte = (128.0 + shaped * 127.0).round().clamp(0.0, 255.0) as u8;
+        out.push(byte);
+    }
+    out
 }
 
 /// Resample 64 bands to `n` outputs over [fmin, fmax]; average when shrinking, interpolate when growing.
@@ -404,5 +520,53 @@ mod tests {
         let narrowed = resample(&b, 16, 500.0, 2000.0, 1.0);
         assert_eq!(narrowed.len(), 16);
         assert_eq!(resample(&b, 0, F_MIN, F_MAX, 1.0).len(), 0);
+    }
+
+    #[test]
+    fn waveform_extraction_and_quantization() {
+        let rate = 48000.0;
+        let mut a = Analyzer::new(rate);
+        a.push(&sine(220.0, rate, FFT_SIZE, 0.5), 2);
+        let f = a.process(true, 0.016);
+        let amp = f.waveform.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(amp > 0.3, "expected clear sine waveform amplitude, got {amp}");
+        let q = quantize_waveform(&f.waveform, 64, f.wave_gain);
+        assert_eq!(q.len(), 64);
+        assert!(q.iter().any(|&b| b > 160) && q.iter().any(|&b| b < 96));
+
+        // Silence produces flat centered 128s.
+        a.push(&vec![0.0; FFT_SIZE * 2], 2);
+        let s = a.process(true, 0.016);
+        assert!(s.waveform.iter().all(|&v| v == 0.0));
+        assert!(quantize_waveform(&s.waveform, 32, 1.0).iter().all(|&b| b == 128));
+    }
+
+    #[test]
+    fn waveform_stereo_separates_channels() {
+        let rate = 48000.0;
+        let data: Vec<f32> = (0..FFT_SIZE)
+            .flat_map(|i| [0.6 * (2.0 * std::f32::consts::PI * 300.0 * i as f32 / rate).sin(), 0.0])
+            .collect();
+        let mut a = Analyzer::new(rate);
+        a.push(&data, 2);
+        let f = a.process(true, 0.016);
+        let lp = f.waveform_left.unwrap().iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        let rp = f.waveform_right.unwrap().iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(lp > 0.4 && rp < 1e-4, "lp={lp} rp={rp}");
+    }
+
+    #[test]
+    fn low_and_zero_sample_rates_do_not_panic() {
+        for rate in [0.0f32, 8000.0, 16000.0] {
+            let mut a = Analyzer::new(rate);
+            a.push(&sine(440.0, a.sample_rate(), FFT_SIZE, 0.5), 2);
+            let f = a.process(true, 0.016);
+            assert!(f.bands.iter().all(|b| b.is_finite() && *b >= 0.0 && *b <= 1.0));
+            if rate == 8000.0 {
+                // Bands strictly above Nyquist (4 kHz) must be zero, not repeating the Nyquist bin.
+                assert_eq!(f.bands[BANDS - 1], 0.0);
+                assert_eq!(f.levels.treble, 0.0);
+            }
+        }
     }
 }

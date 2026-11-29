@@ -7,13 +7,14 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 
 fn username_of(uid: u32) -> Option<String> {
-    unsafe {
-        let pw = libc::getpwuid(uid);
-        if pw.is_null() {
-            return None;
-        }
-        Some(std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned())
+    let mut buf = vec![0u8; 4096];
+    let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut result: *mut libc::passwd = std::ptr::null_mut();
+    let rc = unsafe { libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result) };
+    if rc != 0 || result.is_null() || pwd.pw_name.is_null() {
+        return None;
     }
+    Some(unsafe { std::ffi::CStr::from_ptr(pwd.pw_name).to_string_lossy().into_owned() })
 }
 
 pub async fn run(action: &str, uid: Option<u32>) -> Value {
@@ -40,7 +41,15 @@ pub async fn run(action: &str, uid: Option<u32>) -> Value {
             }
         }
         "read-memory-details" => {
-            match Command::new("pkexec").args(["/usr/sbin/dmidecode", "-t", "memory"]).env("LC_ALL", "C").output().await {
+            // Prefer the root-owned helper (which hardcodes `dmidecode -t memory` without exposing arbitrary
+            // dmidecode arguments in Polkit); fall back to dmidecode directly in dev/test runs without the .deb.
+            let mut cmd = Command::new("pkexec");
+            if std::path::Path::new(consts::HELPER_PATH).exists() {
+                cmd.args([consts::HELPER_PATH, "read-memory"]);
+            } else {
+                cmd.args(["/usr/sbin/dmidecode", "-t", "memory"]);
+            }
+            match cmd.env("LC_ALL", "C").output().await {
                 Ok(o) if o.status.success() => {
                     let text = String::from_utf8_lossy(&o.stdout).into_owned();
                     let hw = ram::parse_dmidecode(&text);

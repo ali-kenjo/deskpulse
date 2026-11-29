@@ -1,7 +1,7 @@
 /** Theme manager: colour scheme, accent colour, palettes for both themes, live updates. */
 import Gio from 'gi://Gio';
 import type {Prefs} from '../settings.js';
-import {ACCENTS, STATUS, hexToColor, lighten, darken, rgba, type Color} from './tokens.js';
+import {ACCENTS, STATUS, computeSurfaceParams, hexToColor, lighten, darken, rgba, type Color} from './tokens.js';
 
 export type TextMode = 'light' | 'dark';
 
@@ -19,12 +19,25 @@ export interface Palette {
     crit: Color;
 }
 
+export interface SurfaceOverrides {
+    /** Per-widget background opacity override (0..100), or undefined/-1 to follow global setting. */
+    bgOpacity?: number;
+    /** Per-widget border override, or undefined to follow global setting. */
+    showBorder?: boolean;
+}
+
 export interface CardSurface {
-    /** CSS for the card actor (background, border, shadow) without any blurred image. */
+    /** CSS for the card actor (radius, border, shadow, and background when not using a blurred image). */
     css: string;
     /** solid tint colour baked into the blurred image or used as the card background */
     tint: Color;
     tintAlpha: number;
+    /** Overall alpha of the blurred RGBA backdrop image (0..1). */
+    blurAlpha: number;
+    /** True when the Frosted Glass blurred backdrop image should be rendered. */
+    useBlur: boolean;
+    /** True when background is nearly clear, enabling subtle text shadow for wallpaper legibility. */
+    floatingText: boolean;
 }
 
 export class ThemeManager {
@@ -41,7 +54,7 @@ export class ThemeManager {
         };
         watch(this._iface, ['color-scheme', 'accent-color', 'enable-animations', 'text-scaling-factor'], 'palette');
         watch(this._bg, ['picture-uri', 'picture-uri-dark', 'picture-options', 'primary-color', 'secondary-color'], 'wallpaper');
-        prefs.onChanged(['theme', 'accent-override', 'card-opacity', 'blur-strength'], () => this._emit('palette'));
+        prefs.onChanged(['theme', 'accent-override', 'card-opacity', 'blur-strength', 'card-border'], () => this._emit('palette'));
     }
 
     onChanged(cb: (what: 'palette' | 'wallpaper') => void): () => void {
@@ -70,7 +83,11 @@ export class ThemeManager {
     }
 
     get wallpaperUri(): string {
-        return this._bg.get_string(this.dark ? 'picture-uri-dark' : 'picture-uri');
+        if (this.dark) {
+            const darkUri = this._bg.get_string('picture-uri-dark');
+            if (darkUri) return darkUri;
+        }
+        return this._bg.get_string('picture-uri');
     }
 
     get wallpaperOptions(): string {
@@ -117,31 +134,49 @@ export class ThemeManager {
         return level === 'crit' ? p.crit : level === 'warn' ? p.warn : p.accentVivid;
     }
 
-    /** Card surface for the active theme. */
-    surface(): CardSurface {
+    /** Card surface for the active theme, honoring global and per-widget transparency controls. */
+    surface(overrides?: SurfaceOverrides): CardSurface {
         const dark = this.dark;
+        const bgPct = overrides?.bgOpacity !== undefined && overrides.bgOpacity >= 0 ? overrides.bgOpacity : this._prefs.int('card-opacity');
+        const blurPct = this.frosted ? this._prefs.int('blur-strength') : 0;
+        const showBorder = overrides?.showBorder ?? this._prefs.bool('card-border');
+        const p = computeSurfaceParams(this.frosted, dark, bgPct, blurPct, showBorder);
+
         if (this.frosted) {
-            const tint: Color = dark ? {r: 0.07, g: 0.08, b: 0.11, a: 1} : {r: 0.98, g: 0.98, b: 1, a: 1};
-            const alpha = this._prefs.int('card-opacity') / 100;
+            const tint: Color = dark ? {r: 0.08, g: 0.09, b: 0.13, a: 1} : {r: 0.98, g: 0.98, b: 1, a: 1};
+            const border = p.borderAlpha > 0.005 ? `1px solid rgba(255,255,255,${p.borderAlpha.toFixed(3)})` : '1px solid transparent';
+            const shadow = p.shadowAlpha > 0.005 ? `0 8px 24px rgba(0,0,0,${p.shadowAlpha.toFixed(3)})` : 'none';
+            const bgCss = p.useBlur ? '' : `background-color: ${p.tintAlpha > 0.005 ? rgba(tint, p.tintAlpha) : 'transparent'};`;
             return {
                 tint,
-                tintAlpha: alpha,
+                tintAlpha: p.tintAlpha,
+                blurAlpha: p.blurAlpha,
+                useBlur: p.useBlur,
+                floatingText: p.floatingText,
                 css: [
-                    `border-radius: 20px;`,
-                    `border: 1px solid ${dark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.65)'};`,
-                    `box-shadow: 0 8px 28px rgba(0,0,0,${dark ? 0.32 : 0.18});`,
-                ].join(' '),
+                    'border-radius: 20px;',
+                    bgCss,
+                    `border: ${border};`,
+                    `box-shadow: ${shadow};`,
+                ].filter(Boolean).join(' '),
             };
         }
+
         const tint: Color = dark ? {r: 0.19, g: 0.19, b: 0.21, a: 1} : {r: 1, g: 1, b: 1, a: 1};
+        const nativeAlpha = overrides?.bgOpacity !== undefined && overrides.bgOpacity >= 0 ? p.tintAlpha : Math.max(0, this._prefs.int('card-opacity') / 100);
+        const borderA = showBorder && nativeAlpha > 0.02 ? (dark ? 0.1 : 0.11) * Math.min(1, 0.3 + nativeAlpha * 0.7) : 0;
+        const shadowA = showBorder && nativeAlpha > 0.02 ? (dark ? 0.32 : 0.14) * nativeAlpha : 0;
         return {
             tint,
-            tintAlpha: 1,
+            tintAlpha: nativeAlpha,
+            blurAlpha: nativeAlpha,
+            useBlur: false,
+            floatingText: nativeAlpha < 0.24,
             css: [
-                `border-radius: 20px;`,
-                `background-color: ${rgba(tint)};`,
-                `border: 1px solid ${dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.09)'};`,
-                `box-shadow: 0 2px 10px rgba(0,0,0,${dark ? 0.35 : 0.14});`,
+                'border-radius: 20px;',
+                `background-color: ${nativeAlpha > 0.005 ? rgba(tint, nativeAlpha) : 'transparent'};`,
+                `border: ${borderA > 0.005 ? `1px solid ${dark ? `rgba(255,255,255,${borderA.toFixed(3)})` : `rgba(0,0,0,${borderA.toFixed(3)})`}` : '1px solid transparent'};`,
+                `box-shadow: ${shadowA > 0.005 ? `0 2px 10px rgba(0,0,0,${shadowA.toFixed(3)})` : 'none'};`,
             ].join(' '),
         };
     }

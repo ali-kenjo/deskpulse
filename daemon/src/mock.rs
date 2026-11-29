@@ -1,7 +1,7 @@
 //! `--mock`: deterministic synthetic data shaped like the real collectors, for UI work,
 //! screenshots and GIFs. Never used unless the flag is given.
 
-use crate::audio::dsp::{self, Frame, Levels, BANDS};
+use crate::audio::dsp::{self, Frame, Levels, BANDS, WAVEFORM_LEN};
 use serde_json::{json, Value};
 use std::time::Instant;
 
@@ -46,21 +46,18 @@ impl Mock {
         let threads: Vec<f64> = (0..8).map(|i| (usage * (0.5 + wave(t, 5.0 + i as f64, i as f64)) ).clamp(1.0, 100.0).round()).collect();
         let freq: Vec<f64> = (0..8).map(|i| (1200.0 + 2900.0 * wave(t, 7.0 + i as f64, i as f64 * 0.7)).round()).collect();
         let temp = 48.0 + 24.0 * wave(t, 41.0, 0.5);
-        let mut v = json!({
+        let v = json!({
             "usage": (usage * 10.0).round() / 10.0, "user": usage * 0.7, "system": usage * 0.25, "iowait": usage * 0.05,
             "threads": threads, "freq_mhz": freq, "avg_mhz": 2400,
             "temp_package": (temp * 10.0).round() / 10.0,
             "temp_threads": (0..8).map(|i| (temp - 2.0 + (i / 2) as f64).round()).collect::<Vec<_>>(),
             "temp_max": 100.0, "temp_crit": 100.0, "temp_source": "coretemp",
-            "load": [1.2, 0.9, 0.7], "governor": "powersave", "epp": "balance_performance", "turbo": true,
+            "load": [1.2, 0.9, 0.7], "uptime_s": 93_784, "process_count": 412, "thread_count": 2210,
+            "governor": "powersave", "epp": "balance_performance", "turbo": true,
             "profile": "balanced", "on_battery": false,
             "throttle": { "available": true, "active": false, "count": 0 }, "power_w": 8.0 + 22.0 * wave(t, 17.0, 0.0),
         });
-        if expanded {
-            v["uptime_s"] = json!(93_784);
-            v["process_count"] = json!(412);
-            v["thread_count"] = json!(2210);
-        }
+        let _ = expanded;
         v
     }
 
@@ -185,16 +182,36 @@ impl Mock {
             left[i] = (v * (0.8 + 0.2 * wave(t, 6.0, i as f64) as f32)).clamp(0.0, 1.0);
             right[i] = (v * (0.8 + 0.2 * wave(t, 6.0, i as f64 + 3.0) as f32)).clamp(0.0, 1.0);
         }
+        let mut waveform = [0.0f32; WAVEFORM_LEN];
+        let mut w_left = [0.0f32; WAVEFORM_LEN];
+        let mut w_right = [0.0f32; WAVEFORM_LEN];
+        let freq1 = 2.0 + 0.5 * wave(t, 7.0, 0.0);
+        let freq2 = 5.0 + 1.5 * wave(t, 4.3, 1.1);
+        for i in 0..WAVEFORM_LEN {
+            let u = i as f64 / WAVEFORM_LEN as f64;
+            let base = (std::f64::consts::TAU * (u * freq1)).sin() * (0.45 + 0.35 * kick);
+            let harm = (std::f64::consts::TAU * (u * freq2 + t * 0.9)).sin() * 0.22;
+            let shimmer = (std::f64::consts::TAU * (u * 11.0 - t * 2.1)).sin() * 0.08;
+            let m = (base + harm + shimmer).clamp(-0.98, 0.98) as f32;
+            waveform[i] = m;
+            let sep = (std::f64::consts::TAU * (u * 3.0 + t * 0.6)).sin() * 0.14;
+            w_left[i] = (m + sep as f32).clamp(-0.98, 0.98);
+            w_right[i] = (m - sep as f32).clamp(-0.98, 0.98);
+        }
         Frame {
             bands,
             left: stereo.then_some(left),
             right: stereo.then_some(right),
+            waveform,
+            waveform_left: stereo.then_some(w_left),
+            waveform_right: stereo.then_some(w_right),
             levels: Levels {
                 bass: (0.3 + 0.6 * kick) as f32, low_mid: (0.35 + 0.2 * wave(t, 2.0, 0.0)) as f32,
                 high_mid: (0.3 + 0.2 * wave(t, 1.7, 1.0)) as f32, treble: (0.2 + 0.15 * wave(t, 1.1, 2.0)) as f32,
                 rms: (0.45 + 0.15 * kick) as f32, peak: (0.6 + 0.3 * kick) as f32, beat: (kick as f32 - 0.5).max(0.0) * 2.0,
             },
             auto_gain: 1.0,
+            wave_gain: 1.0,
             silent: false,
         }
     }

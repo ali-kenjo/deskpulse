@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 # Stop the daemon of every logged-in user so the binary can be replaced or removed cleanly.
-if [ "$1" = "remove" ] || [ "$1" = "upgrade" ]; then
-    pkill -x deskpulsed >/dev/null 2>&1 || true
-fi
+case "$1" in
+    remove|upgrade|deconfigure)
+        pkill -x deskpulsed >/dev/null 2>&1 || true
+        ;;
+esac
 exit 0

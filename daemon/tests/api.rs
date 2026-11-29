@@ -164,6 +164,39 @@ async fn mock_spectrum_arrives_with_the_requested_shape() {
         }
     }
     assert!((12..=42).contains(&n), "{n} frames in a second at a 30 fps cap");
+
+    // Waveform mode delivers zero-centered (128) PCM samples in bands/right with levels.mode == 1.
+    let wid: String = p
+        .call(
+            "Subscribe",
+            &(opts(
+                &[],
+                vec![
+                    ("audio_source", Variant::from("default")),
+                    ("audio_mode", Variant::from("waveform")),
+                    ("audio_bands", Variant::from(64u32)),
+                    ("audio_stereo", Variant::from(true)),
+                    ("audio_fps", Variant::from(30u32)),
+                ],
+            ),),
+        )
+        .await
+        .unwrap();
+    let got_wave = timeout(Duration::from_secs(5), async {
+        loop {
+            let msg = spectrum.next().await.unwrap();
+            let (sub, wave, right, lv): (String, Vec<u8>, Vec<u8>, HashMap<String, OwnedVariant>) = msg.body().deserialize().unwrap();
+            if sub == wid {
+                assert_eq!(wave.len(), 64);
+                assert_eq!(right.len(), 64);
+                assert_eq!(f64::try_from(lv["mode"].clone()).unwrap(), 1.0);
+                assert!(wave.iter().any(|&b| b > 140) && wave.iter().any(|&b| b < 116), "expected oscillating waveform");
+                break;
+            }
+        }
+    })
+    .await;
+    assert!(got_wave.is_ok(), "timed out waiting for waveform frame");
 }
 
 #[tokio::test]

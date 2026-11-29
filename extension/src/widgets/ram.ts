@@ -1,23 +1,28 @@
-/** RAM widget: usage, stacked used/cache/free bar, swap, history; memory modules in the expanded view. */
+/** RAM widget: usage, stacked bar, breakdown grid, PSI pressure, hardware summary, top apps and history. */
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import type {Json} from '../daemonClient.js';
-import {capsule, lineGraph, roundRect, setColor, stackedBar} from '../draw.js';
+import {lineGraph, roundRect, setColor, stackedBar} from '../draw.js';
 import * as F from '../format.js';
 import {Series} from '../series.js';
 import type {WidgetRecord} from '../settings.js';
 import {WidgetBase, level} from './base.js';
 import type {WidgetContext} from './context.js';
-import {chip, hbox, heading, lbl, ProcList, statRow, textButton, vbox, type ProcItem} from './kit.js';
+import {chip, hbox, heading, lbl, ProcList, statGrid, statRow, textButton, vbox, type ProcItem} from './kit.js';
 import {limitsFor} from './thresholds.js';
 
 export class RamWidget extends WidgetBase {
     private _used = new Series();
     private _data: Json = {};
     private _procs = new ProcList(5);
+    private _compactProcs: ProcList | null = null;
     private _usedLabel!: St.Label;
     private _ofLabel!: St.Label;
-    private _swapLabel!: St.Label;
+    private _pctChip!: St.Label;
+    private _swapLabel: St.Label | null = null;
+    private _compactGrid: Record<string, St.Label> = {};
+    private _hwSummaryLabel: St.Label | null = null;
+    private _psiChip: St.Label | null = null;
     private _stats: Record<string, St.Label> = {};
     private _hwBox!: St.BoxLayout;
     private _slotMap!: St.DrawingArea;
@@ -41,6 +46,14 @@ export class RamWidget extends WidgetBase {
         return ['ram'];
     }
 
+    private showCompactProcs(): boolean {
+        return this.record.h >= 260 && this.optBool('show-procs', true);
+    }
+
+    protected override wantProcs(): boolean {
+        return this.showCompactProcs();
+    }
+
     protected override historySeries(): Array<[string, Series]> {
         return [['ram.used_pct', this._used]];
     }
@@ -50,16 +63,20 @@ export class RamWidget extends WidgetBase {
     }
 
     protected buildCompact(box: St.BoxLayout): void {
+        this._pctChip = chip('–');
+        this.badgeBox.add_child(this._pctChip);
+
         const top = hbox(6, {y_align: Clutter.ActorAlign.END, style: 'spacing: 6px; margin-top: 2px;'});
         this._usedLabel = lbl('–', 'dp-big-s');
-        this._ofLabel = lbl('', 'dp-small dp-dim', {y_align: Clutter.ActorAlign.END, style: 'padding-bottom: 4px;'});
+        this._ofLabel = lbl('', 'dp-small dp-dim', {y_align: Clutter.ActorAlign.END, style: 'padding-bottom: 4px;'}, true);
         top.add_child(this._usedLabel);
         top.add_child(this._ofLabel);
         box.add_child(top);
-        const stack = this.canvas(8, (cr, w, h) => {
+
+        const stack = this.canvas(7, (cr, w, h) => {
             const d = this._data;
             const total = (d['total'] as number) || 1;
-            const used = ((d['used'] as number) ?? 0) - 0;
+            const used = (d['used'] as number) ?? 0;
             const cache = Math.min(((d['cached'] as number) ?? 0) + ((d['buffers'] as number) ?? 0), total - used);
             const lv = level(d['used_pct'] as number, this.limits.warn, this.limits.crit);
             stackedBar(cr, 0, 0, w, h, [
@@ -67,20 +84,50 @@ export class RamWidget extends WidgetBase {
                 {frac: cache / total, color: {...this.palette.accentVivid, a: 0.38}},
             ], this.palette.track);
         });
-        stack.style = 'margin-top: 6px;';
+        stack.style = 'margin-top: 5px;';
         box.add_child(stack);
-        if (this.show('swap')) {
+
+        // Always-visible Section 1: Breakdown grid (Available / Cache / Shared / Swap)
+        if (this.record.h >= 170 && this.show('breakdown')) {
+            const grid = statGrid([
+                ['available', this.ctx._('Available')],
+                ['cache', this.ctx._('Cache / Buf')],
+                ['shared', this.ctx._('Shared')],
+                ['swap', this.ctx._('Swap')],
+            ]);
+            this._compactGrid = grid.values;
+            box.add_child(grid.box);
+        } else if (this.show('swap')) {
             this._swapLabel = lbl('', 'dp-tiny dp-dim', {style: 'margin-top: 4px;'});
             box.add_child(this._swapLabel);
-        } else {
-            this._swapLabel = lbl('', 'dp-tiny');
         }
-        if (this.record.h >= 150 && this.show('graph')) {
-            const g = this.canvas(34, (cr, w, h) => {
+
+        // Always-visible Section 2: Hardware summary & PSI memory pressure
+        if (this.record.h >= 198 && this.show('hw')) {
+            const hwRow = hbox(6, {style_class: 'dp-section', y_align: Clutter.ActorAlign.CENTER});
+            this._hwSummaryLabel = lbl('', 'dp-micro dp-dim', {x_expand: true}, true);
+            this._psiChip = chip('PSI 0%');
+            hwRow.add_child(this._hwSummaryLabel);
+            hwRow.add_child(this._psiChip);
+            box.add_child(hwRow);
+        }
+
+        // Always-visible Section 3: Top 3 memory apps (L size / opt-in)
+        if (this.showCompactProcs()) {
+            const wrap = vbox(3, {style_class: 'dp-section'});
+            wrap.add_child(lbl(this.ctx._('TOP APPS'), 'dp-stat-key'));
+            this._compactProcs = new ProcList(3, true);
+            wrap.add_child(this._compactProcs.box);
+            box.add_child(wrap);
+        }
+
+        // Section 4: History graph
+        if (this.record.h >= 145 && this.show('graph')) {
+            const g = this.canvas(this.record.h >= 198 ? 26 : 34, (cr, w, h) => {
                 const n = Math.max(20, Math.floor(w / 3));
                 lineGraph(cr, this._used.resample(this.graphWindow, n, Date.now()), 0, 0, w, h, {min: 0, max: 100, color: this.palette.accentVivid});
             });
-            g.style = 'margin-top: 6px;';
+            g.style = 'margin-top: 5px;';
             box.add_child(g);
         }
     }
@@ -124,8 +171,6 @@ export class RamWidget extends WidgetBase {
             if (pop) {
                 setColor(cr, this.palette.accentVivid, 0.9);
                 cr.fill();
-                setColor(cr, {r: 0, g: 0, b: 0, a: 1}, this.palette.dark ? 0.55 : 0.0);
-                // contact strip
                 cr.rectangle(x + 10, h - 18 - 6, sw - 20, 3);
                 setColor(cr, this.palette.dark ? {r: 0, g: 0, b: 0, a: 0.4} : {r: 1, g: 1, b: 1, a: 0.6});
                 cr.fill();
@@ -137,11 +182,9 @@ export class RamWidget extends WidgetBase {
                 cr.stroke();
                 cr.setDash([], 0);
             }
-            // size text inside, locator below
             this.drawText(cr, pop ? F.gib(s['size'] as number, 0) : this.ctx._('Empty'), x + sw / 2, (h - 18) / 2 + 4, 11, pop ? (this.palette.dark ? {r: 0.05, g: 0.05, b: 0.08, a: 1} : {r: 1, g: 1, b: 1, a: 1}) : this.palette.textDim, true);
             this.drawText(cr, String(s['locator'] ?? ''), x + sw / 2, h - 4, 9, this.palette.textDim, true);
         });
-        void capsule;
     }
 
     private drawText(cr: import('../draw.js').Ctx, text: string, x: number, y: number, size: number, c: import('../theme/tokens.js').Color, center: boolean): void {
@@ -156,10 +199,36 @@ export class RamWidget extends WidgetBase {
         cr.showText(t);
     }
 
+    private refreshHwSummary(): void {
+        if (!this._hwSummaryLabel) return;
+        const hw = this._hw;
+        if (!hw || !hw['available']) {
+            this._hwSummaryLabel.text = this.ctx._('SMBIOS unavailable');
+            return;
+        }
+        const populated = ((hw['slots'] as Json[] | undefined) ?? []).filter(s => !!s['populated']);
+        const first = populated[0];
+        if (!first) {
+            this._hwSummaryLabel.text = '';
+            return;
+        }
+        const parts: string[] = [];
+        const each = populated.every(s => s['size'] === first['size'])
+            ? `${populated.length}×${F.gib(first['size'] as number, 0)}`
+            : F.gib(hw['installed_bytes'] as number, 0);
+        parts.push(`${each} ${String(first['type'] ?? '')}`.trim());
+        const mts = first['configured_mts'] ?? first['rated_mts'];
+        if (mts) parts.push(`${mts} MT/s`);
+        if (hw['channel_mode']) parts.push(`${hw['channel_mode']}-ch`);
+        this._hwSummaryLabel.text = parts.join(' · ');
+    }
+
     override onStaticInfo(): void {
         const hw = this.ctx.statics()['ram_hardware'] as Json | undefined;
-        if (!hw || !this._hwBox) return;
+        if (!hw) return;
         this._hw = hw;
+        this.refreshHwSummary();
+        if (!this._hwBox) return;
         this._hwBox.destroy_all_children();
         this._hwButtonMsg = null;
         this._usableRow = null;
@@ -175,7 +244,6 @@ export class RamWidget extends WidgetBase {
         }
         const mode = hw['channel_mode'] as string | null;
         const add = (k: string, v: string) => this._hwBox.add_child(statRow(k, v).row);
-        // "Usable" is the live MemTotal, which only arrives with the first snapshot: the value is kept up to date there.
         const usable = statRow(this.ctx._('Installed / usable'));
         this._usableRow = usable.value;
         this._hwBox.add_child(usable.row);
@@ -185,9 +253,9 @@ export class RamWidget extends WidgetBase {
         for (const s of (hw['slots'] as Json[]) ?? []) {
             if (!s['populated']) continue;
             this._hwBox.add_child(lbl(String(s['locator']), 'dp-heading', {style: 'padding-top: 8px;'}));
-            add(this.ctx._('Size / type'), `${F.gib(s['size'] as number, 0)} ${s['type']} ${s['form_factor']}`);
+            add(this.ctx._('Size / type'), [F.gib(s['size'] as number, 0), s['type'], s['form_factor']].filter(Boolean).join(' '));
             add(this.ctx._('Speed (rated / running)'), `${s['rated_mts'] ?? '–'} / ${s['configured_mts'] ?? '–'} MT/s`);
-            add(this.ctx._('Maker / part'), `${s['manufacturer']} ${s['part_number']}`);
+            add(this.ctx._('Maker / part'), [s['manufacturer'], s['part_number']].filter(Boolean).join(' ') || '–');
             add(this.ctx._('Rank / voltage'), `${s['rank'] ?? '–'} / ${s['voltage_v'] !== null && s['voltage_v'] !== undefined ? `${s['voltage_v']} V` : '–'}`);
             if (s['serial']) add(this.ctx._('Serial'), this.privacy(String(s['serial'])));
         }
@@ -204,9 +272,9 @@ export class RamWidget extends WidgetBase {
         if (this._hwButtonMsg) this._hwButtonMsg.text = this.ctx._('Waiting for authentication…');
         try {
             const r = await this.ctx.client.runPrivilegedSetup('read-memory-details');
-            if (this._hwButtonMsg) this._hwButtonMsg.text = String(r['message'] ?? '');
+            if (!this.isDestroyed && this._hwButtonMsg) this._hwButtonMsg.text = String(r['message'] ?? '');
         } catch (e) {
-            if (this._hwButtonMsg) this._hwButtonMsg.text = e instanceof Error ? e.message : String(e);
+            if (!this.isDestroyed && this._hwButtonMsg) this._hwButtonMsg.text = e instanceof Error ? e.message : String(e);
         }
     }
 
@@ -218,14 +286,47 @@ export class RamWidget extends WidgetBase {
             const lv = level(r['used_pct'] as number, this.limits.warn, this.limits.crit);
             this._usedLabel.text = F.gib(r['used'] as number, 1);
             this.setLevelClass(this._usedLabel, lv);
-            this._ofLabel.text = `${this.ctx._('of')} ${F.gib(r['total'] as number, 1)} · ${F.pct(r['used_pct'] as number, 0)}`;
+            this._ofLabel.text = `${this.ctx._('of')} ${F.gib(r['total'] as number, 1)}`;
+            this._pctChip.text = F.pct(r['used_pct'] as number, 0);
+            this._pctChip.remove_style_class_name('dp-chip-warn');
+            this._pctChip.remove_style_class_name('dp-chip-crit');
+            if (lv === 'crit') this._pctChip.add_style_class_name('dp-chip-crit');
+            else if (lv === 'warn') this._pctChip.add_style_class_name('dp-chip-warn');
+
             const st = r['swap_total'] as number;
-            this._swapLabel.text = st > 0 ? `${this.ctx._('Swap')} ${F.gib(r['swap_used'] as number, 1)} / ${F.gib(st, 1)}` : this.ctx._('No swap');
+            const swapTxt = st > 0 ? `${F.gib(r['swap_used'] as number, 1)} / ${F.gib(st, 1)}` : this.ctx._('None');
+            if (this._swapLabel) this._swapLabel.text = st > 0 ? `${this.ctx._('Swap')} ${swapTxt}` : this.ctx._('No swap');
+
+            const g = this._compactGrid;
+            if (g['available']) g['available'].text = F.gib(r['available'] as number, 1);
+            if (g['cache']) g['cache'].text = F.gib(((r['cached'] as number) ?? 0) + ((r['buffers'] as number) ?? 0), 1);
+            if (g['shared']) g['shared'].text = F.bytes(r['shared'] as number, 0);
+            if (g['swap']) {
+                const z = (r['zram'] as Json[] | undefined) ?? [];
+                const zs = r['zswap'] as Json | undefined;
+                const extra = z.length ? ' (zram)' : zs?.['enabled'] ? ' (zswap)' : '';
+                g['swap'].text = `${swapTxt}${extra}`;
+            }
+
+            if (this._psiChip) {
+                const psi = ((r['psi'] as Json | null)?.['some'] as Json | undefined)?.['avg10'] as number | undefined;
+                if (psi !== undefined) {
+                    this._psiChip.visible = true;
+                    this._psiChip.text = `PSI ${F.num(psi, 1)}%`;
+                    this._psiChip.remove_style_class_name('dp-chip-warn');
+                    this._psiChip.remove_style_class_name('dp-chip-crit');
+                    if (psi >= 10) this._psiChip.add_style_class_name('dp-chip-crit');
+                    else if (psi >= 2) this._psiChip.add_style_class_name('dp-chip-warn');
+                } else {
+                    this._psiChip.visible = false;
+                }
+            }
+
             if (this.expanded) this.updateDetail(r);
             this.repaintAll();
         }
         const p = d['procs'] as Json | undefined;
-        if (p && this.expanded) this.updateProcs(p);
+        if (p && (this.expanded || this._compactProcs)) this.updateProcs(p);
     }
 
     private updateDetail(r: Json): void {
@@ -250,7 +351,10 @@ export class RamWidget extends WidgetBase {
 
     private updateProcs(p: Json): void {
         const list = (p['mem'] as ProcItem[]) ?? [];
-        this._procs.update(list, x => F.bytes(x.mem, 0), x => (x.count > 1 ? `${x.count} ${this.ctx._('processes')}` : this.ctx._('1 process')));
+        const fmtVal = (x: ProcItem) => F.bytes(x.mem, 0);
+        const fmtSub = (x: ProcItem) => (x.count > 1 ? `${x.count} ${this.ctx._('processes')}` : this.ctx._('1 process'));
+        if (this.expanded) this._procs.update(list, fmtVal, fmtSub);
+        this._compactProcs?.update(list, fmtVal, fmtSub);
     }
 
     protected override onExpandedChanged(): void {
@@ -258,7 +362,7 @@ export class RamWidget extends WidgetBase {
     }
 
     protected override refreshAll(): void {
+        if (this._hw) this.onStaticInfo();
         this.repaintAll();
-        void chip;
     }
 }

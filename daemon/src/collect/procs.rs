@@ -87,6 +87,9 @@ impl DesktopIndex {
     }
 
     pub fn lookup(&mut self, id: &str) -> Option<DesktopEntry> {
+        if id.is_empty() || id.contains('/') || id.contains('\0') || id.contains("..") {
+            return None;
+        }
         if let Some(c) = self.cache.get(id) {
             return c.clone();
         }
@@ -166,10 +169,14 @@ impl Procs {
         for e in self.root.list("/proc") {
             let Ok(pid) = e.parse::<u32>() else { continue };
             let Some(stat) = self.root.read(&format!("/proc/{pid}/stat")) else { continue };
-            // comm may contain spaces/parens: split after the last ')'.
-            let Some(end) = stat.rfind(')') else { continue };
-            let comm = stat[stat.find('(').map_or(0, |i| i + 1)..end].to_string();
-            let f: Vec<&str> = stat[end + 2..].split_whitespace().collect();
+            // comm may contain spaces/parens: split between first '(' and last ')'.
+            let (Some(start), Some(end)) = (stat.find('('), stat.rfind(')')) else { continue };
+            if start >= end {
+                continue;
+            }
+            let comm = stat[start + 1..end].to_string();
+            let Some(rest) = stat.get(end + 1..) else { continue };
+            let f: Vec<&str> = rest.split_whitespace().collect();
             // fields after ')' start at state (index 0): utime = 11, stime = 12
             let ticks: u64 = f.get(11).and_then(|x| x.parse::<u64>().ok()).unwrap_or(0) + f.get(12).and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
             let rss_pages: u64 = self
@@ -276,5 +283,20 @@ mod tests {
         assert_eq!(unescape_unit("plain"), "plain");
         assert_eq!(unescape_unit("a\\x2d"), "a-");
         assert_eq!(unescape_unit("a\\xaébc"), "a\\xaébc", "no panic on a multi-byte character after \\x");
+    }
+
+    #[test]
+    fn malformed_stat_and_path_traversal_id_are_safe() {
+        let dir = std::env::temp_dir().join(format!("deskpulse-procs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("proc/42")).unwrap();
+        // Truncated /proc/42/stat ending immediately at ')' must not panic.
+        std::fs::write(dir.join("proc/42/stat"), "42 (weird)").unwrap();
+        let mut p = Procs::new(&Root::fixture(&dir), 4);
+        let _ = p.sample(5);
+        let mut idx = DesktopIndex::new();
+        assert!(idx.lookup("../etc/passwd").is_none());
+        assert!(idx.lookup("foo/bar").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

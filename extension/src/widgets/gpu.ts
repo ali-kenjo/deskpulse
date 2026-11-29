@@ -1,4 +1,4 @@
-/** GPU widget: every GPU of a (hybrid) laptop, with the dGPU power state as a first-class feature. */
+/** GPU widget: stacked multi-GPU view with in-place updates and first-class dGPU power state. */
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import type {Json} from '../daemonClient.js';
@@ -17,6 +17,18 @@ interface GpuSeries {
     vram: Series;
 }
 
+interface GpuRowView {
+    id: string;
+    utilLabel?: St.Label;
+    infoLabel?: St.Label;
+    pstateChip?: St.Label;
+    vramLabel?: St.Label;
+    vramFrac: number;
+    vramBar?: St.DrawingArea;
+    metaLabel?: St.Label;
+    graph?: St.DrawingArea;
+}
+
 export class GpuWidget extends WidgetBase {
     private _gpus: Json[] = [];
     private _series = new Map<string, GpuSeries>();
@@ -25,8 +37,10 @@ export class GpuWidget extends WidgetBase {
     private _view!: St.BoxLayout;
     private _detailView!: St.BoxLayout;
     private _prime = '';
-    private _lastKey = '';
+    private _primeChip: St.Label | null = null;
+    private _structureKey = '';
     private _tabKey = '';
+    private _rows = new Map<string, GpuRowView>();
 
     constructor(ctx: WidgetContext, rec: WidgetRecord) {
         super(ctx, rec);
@@ -42,6 +56,18 @@ export class GpuWidget extends WidgetBase {
 
     protected override expandedTopics(): string[] {
         return ['gpu'];
+    }
+
+    protected override wantGpuDetails(): boolean {
+        return this.show('details');
+    }
+
+    private get tabbed(): boolean {
+        return this.optStr('gpu-layout', 'stacked') === 'tabs';
+    }
+
+    protected override needsLockedPointer(): boolean {
+        return this.tabbed && this.visible().length > 1;
     }
 
     private seriesFor(id: string): GpuSeries {
@@ -60,7 +86,7 @@ export class GpuWidget extends WidgetBase {
             s.util.setHistory(await this.ctx.client.getHistory(`gpu.${id}.util`, 3600));
             s.temp.setHistory(await this.ctx.client.getHistory(`gpu.${id}.temp`, 3600));
             s.vram.setHistory(await this.ctx.client.getHistory(`gpu.${id}.vram`, 3600));
-            this.repaintAll();
+            if (!this.isDestroyed) this.repaintAll();
         } catch {
             // live data will fill the graph
         }
@@ -79,9 +105,9 @@ export class GpuWidget extends WidgetBase {
     protected buildCompact(box: St.BoxLayout): void {
         this._tabBox = hbox(4, {x_expand: false, x_align: Clutter.ActorAlign.START, style: 'margin-top: 2px;'});
         box.add_child(this._tabBox);
-        this._view = vbox(2, {y_expand: true});
+        this._view = vbox(4, {y_expand: true});
         box.add_child(this._view);
-        this.renderCompact();
+        this.syncCompact();
     }
 
     protected buildDetail(box: St.BoxLayout): void {
@@ -91,91 +117,205 @@ export class GpuWidget extends WidgetBase {
 
     private shortName(g: Json): string {
         const n = String(g['name'] ?? this.ctx._('GPU'));
-        return n.replace(/^NVIDIA /, '').replace(/^GeForce /, '').replace(/ with Max-Q Design/, ' Max-Q').replace(/^Intel /, '').replace(/ Graphics$/, '');
+        return n
+            .replace(/^NVIDIA /, '')
+            .replace(/^GeForce /, '')
+            .replace(/ with Max-Q Design/, ' Max-Q')
+            .replace(/^Intel /, '')
+            .replace(/ Graphics$/, '');
     }
 
-    private renderCompact(): void {
+    private structureOf(list: Json[]): string {
+        const shown = this.tabbed ? [list[this._tab]].filter((x): x is Json => !!x) : list;
+        return `${this.tabbed ? 'T' : 'S'}|${this.record.h}|${shown.map(g => `${g['id']}:${g['state']}:${g['vram_total'] ? 1 : 0}`).join(',')}`;
+    }
+
+    /** Rebuild compact DOM only when the GPU list or active/sleeping states change; otherwise update in place. */
+    private syncCompact(): void {
         const list = this.visible();
-        this._view.destroy_all_children();
+        this.updatePrimeBadge();
+
         if (list.length === 0) {
-            this._tabBox.destroy_all_children();
-            this._tabKey = '';
-            this._view.add_child(lbl(this.ctx.client.available ? this.ctx._('No graphics device found') : this.ctx._('Waiting for the Deskpulse daemon…'), 'dp-small dp-dim', {style: 'margin-top: 12px;'}));
+            const key = this.ctx.client.available ? 'empty-avail' : 'empty-wait';
+            if (key !== this._structureKey) {
+                this._structureKey = key;
+                this._tabKey = '';
+                this._rows.clear();
+                this._tabBox.destroy_all_children();
+                this._view.destroy_all_children();
+                this._view.add_child(lbl(
+                    this.ctx.client.available ? this.ctx._('No graphics device found') : this.ctx._('Waiting for the Deskpulse daemon…'),
+                    'dp-small dp-dim',
+                    {style: 'margin-top: 12px;'},
+                ));
+            }
             return;
         }
+
         this._tab = Math.min(this._tab, list.length - 1);
-        const tabKey = `${list.map(g => this.shortName(g)).join('|')}#${this._tab}`;
+        const tabKey = this.tabbed && list.length > 1 ? `${list.map(g => this.shortName(g)).join('|')}#${this._tab}` : '';
         if (tabKey !== this._tabKey) {
-            // Rebuild the tab strip only when it changes, so clicks never race a refresh.
             this._tabKey = tabKey;
             this._tabBox.destroy_all_children();
-            if (list.length > 1) {
+            this._tabBox.visible = tabKey !== '';
+            if (tabKey) {
                 const t = tabStrip(list.map(g => this.shortName(g)), i => {
                     this._tab = i;
-                    this.renderCompact();
+                    this.syncCompact();
                 }, this._tab);
                 this._tabBox.add_child(t.box);
             }
+            this.updateReactivity();
         }
-        const g = list[this._tab] as Json;
-        this.renderGpuRow(this._view, g);
-        this._lastKey = this.keyOf(list);
+
+        const shown = this.tabbed ? [list[this._tab] as Json] : list;
+        const structKey = this.structureOf(list);
+        if (structKey !== this._structureKey) {
+            this._structureKey = structKey;
+            this._rows.clear();
+            this._view.destroy_all_children();
+            const multi = shown.length > 1;
+            // Show history graph on the first active GPU when height permits.
+            const graphIdx = shown.findIndex(g => g['state'] === 'active');
+            shown.forEach((g, idx) => {
+                const section = vbox(2, idx > 0 ? {style_class: 'dp-section'} : {});
+                const rv = this.buildGpuSection(section, g, multi, idx === graphIdx);
+                this._rows.set(String(g['id']), rv);
+                this._view.add_child(section);
+            });
+        }
+
+        for (const g of shown) {
+            const rv = this._rows.get(String(g['id']));
+            if (rv) this.updateGpuSection(rv, g);
+        }
     }
 
-    private keyOf(list: Json[]): string {
-        return list.map(g => `${g['id']}:${g['state']}`).join('|');
+    private updatePrimeBadge(): void {
+        if (this._prime) {
+            if (!this._primeChip) {
+                this._primeChip = chip(this._prime);
+                this.badgeBox.add_child(this._primeChip);
+            } else {
+                this._primeChip.text = this._prime;
+            }
+        } else if (this._primeChip) {
+            this._primeChip.destroy();
+            this._primeChip = null;
+        }
     }
 
-    private renderGpuRow(box: St.BoxLayout, g: Json): void {
+    private buildGpuSection(box: St.BoxLayout, g: Json, multi: boolean, withGraph: boolean): GpuRowView {
         const id = String(g['id']);
-        const s = this.seriesFor(id);
-        if (this.visible().length < 2) box.add_child(lbl(this.shortName(g), 'dp-small dp-dim', {style: 'margin-top: 2px;'}));
+        const rv: GpuRowView = {id, vramFrac: 0};
+        const drv = String(g['driver'] ?? '');
+        const head = hbox(6, {y_align: Clutter.ActorAlign.CENTER});
+        if (!this.tabbed || this.visible().length < 2) {
+            head.add_child(lbl(this.shortName(g), 'dp-tiny', {x_expand: true}, true));
+        }
+
         if (g['state'] !== 'active') {
             const sleeping = g['state'] === 'sleeping';
-            const row = hbox(8, {style: 'margin-top: 6px;'});
-            row.add_child(chip(sleeping ? this.ctx._('Sleeping, power saving') : this.ctx._('Not available'), sleeping ? 'good' : 'warn'));
-            box.add_child(row);
-            if (!sleeping) {
-                box.add_child(lbl(String(g['reason'] ?? ''), 'dp-tiny dp-dim', {style: 'margin-top: 4px;'}));
-                box.add_child(lbl(String(g['hint'] ?? ''), 'dp-tiny dp-faint'));
-            } else {
-                box.add_child(lbl(this.ctx._('Powered down, not queried. It wakes when an app needs it.'), 'dp-tiny dp-faint', {style: 'margin-top: 4px;'}));
+            head.add_child(chip(sleeping ? this.ctx._('Sleeping') : this.ctx._('Unavailable'), sleeping ? 'good' : 'warn'));
+            box.add_child(head);
+            if (!multi) {
+                const sub = sleeping
+                    ? this.ctx._('Powered down, not queried. Wakes when needed.')
+                    : String(g['reason'] ?? '');
+                if (sub) box.add_child(lbl(sub, 'dp-micro dp-faint', {}, true));
             }
-            return;
+            return rv;
         }
-        const util = g['util'] as number | null;
-        const lim = limitsFor(this.ctx.prefs, 'gpu_temp', g['temp_slowdown'] as number | null, this.record.opts);
-        const row = hbox(10, {y_align: Clutter.ActorAlign.END, style: 'margin-top: 2px;'});
-        const big = lbl(util === null || util === undefined ? '–' : F.pct(util, 0), 'dp-big-s');
-        row.add_child(big);
-        const temp = g['temp'] as number | null | undefined;
-        const info = lbl(
-            [this.show('temp') && temp !== null && temp !== undefined ? F.temp(temp, this.ctx.prefs.tempUnit) : '', this.show('clock') && g['clock_mhz'] ? F.mhz(g['clock_mhz'] as number) : ''].filter(Boolean).join(' · '),
-            'dp-small dp-dim', {y_align: Clutter.ActorAlign.END, style: 'padding-bottom: 3px;'},
-        );
-        this.setLevelClass(info, level(temp, lim.warn, lim.crit));
-        row.add_child(info);
-        if (g['pstate']) {
-            const badge = lbl(String(g['pstate']), 'dp-chip', {x_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END});
-            row.add_child(badge);
-        }
+
+        if (drv) head.add_child(lbl(drv, 'dp-micro dp-faint'));
+        rv.pstateChip = chip('');
+        rv.pstateChip.visible = false;
+        head.add_child(rv.pstateChip);
+        box.add_child(head);
+
+        const row = hbox(8, {y_align: Clutter.ActorAlign.END});
+        rv.utilLabel = lbl('–', multi ? 'dp-mid' : 'dp-big-s');
+        rv.infoLabel = lbl('', 'dp-tiny dp-dim', {x_expand: true, y_align: Clutter.ActorAlign.END, style: 'padding-bottom: 2px;'}, true);
+        row.add_child(rv.utilLabel);
+        row.add_child(rv.infoLabel);
         box.add_child(row);
-        const vt = g['vram_total'] as number | null | undefined;
-        if (vt) {
-            const frac = ((g['vram_used'] as number) ?? 0) / vt;
-            const b = this.canvas(6, (cr, w, h) => bar(cr, 0, 0, w, h, frac, this.color(level(frac * 100, 80, 95)), this.palette.track));
-            b.style = 'margin-top: 6px;';
+
+        if (g['vram_total']) {
+            const b = this.canvas(5, (cr, w, h) => {
+                bar(cr, 0, 0, w, h, rv.vramFrac, this.color(level(rv.vramFrac * 100, 80, 95)), this.palette.track);
+            });
+            b.style = 'margin-top: 3px;';
+            rv.vramBar = b;
+            rv.vramLabel = lbl('', 'dp-micro dp-dim', {}, true);
             box.add_child(b);
-            box.add_child(lbl(`${this.ctx._('VRAM')} ${F.gib(g['vram_used'] as number, 1)} / ${F.gib(vt, 1)}`, 'dp-tiny dp-dim', {style: 'margin-top: 2px;'}));
+            box.add_child(rv.vramLabel);
         }
-        if (this.record.h >= 170 && this.show('graph')) {
-            const gr = this.canvas(34, (cr, w, h) => {
+
+        if (this.record.h >= 180 && this.show('details')) {
+            rv.metaLabel = lbl('', 'dp-micro dp-dim', {}, true);
+            box.add_child(rv.metaLabel);
+        }
+
+        if (withGraph && this.record.h >= 165 && this.show('graph')) {
+            const s = this.seriesFor(id);
+            const gr = this.canvas(multi ? 26 : 34, (cr, w, h) => {
                 const now = Date.now();
                 const n = Math.max(20, Math.floor(w / 3));
                 lineGraph(cr, s.util.resample(this.graphWindow, n, now), 0, 0, w, h, {min: 0, max: 100, color: this.palette.accentVivid});
             });
-            gr.style = 'margin-top: 6px;';
+            gr.style = 'margin-top: 4px;';
+            rv.graph = gr;
             box.add_child(gr);
+        }
+        return rv;
+    }
+
+    private updateGpuSection(rv: GpuRowView, g: Json): void {
+        if (g['state'] !== 'active') return;
+        const util = g['util'] as number | null | undefined;
+        if (rv.utilLabel) rv.utilLabel.text = util === null || util === undefined ? '–' : F.pct(util, 0);
+
+        const lim = limitsFor(this.ctx.prefs, 'gpu_temp', g['temp_slowdown'] as number | null, this.record.opts);
+        const temp = g['temp'] as number | null | undefined;
+        if (rv.infoLabel) {
+            const parts: string[] = [];
+            if (this.show('temp') && temp !== null && temp !== undefined) parts.push(F.temp(temp, this.ctx.prefs.tempUnit));
+            if (this.show('clock') && g['clock_mhz']) parts.push(F.mhz(g['clock_mhz'] as number));
+            if (typeof g['power_w'] === 'number') parts.push(F.watts(g['power_w']));
+            rv.infoLabel.text = parts.join(' · ');
+            this.setLevelClass(rv.infoLabel, level(temp, lim.warn, lim.crit));
+        }
+
+        if (rv.pstateChip) {
+            if (g['pstate']) {
+                rv.pstateChip.text = String(g['pstate']);
+                rv.pstateChip.visible = true;
+            } else {
+                rv.pstateChip.visible = false;
+            }
+        }
+
+        const vt = g['vram_total'] as number | null | undefined;
+        if (vt && rv.vramLabel) {
+            const vu = (g['vram_used'] as number) ?? 0;
+            rv.vramFrac = vu / vt;
+            rv.vramLabel.text = `${this.ctx._('VRAM')} ${F.gib(vu, 1)} / ${F.gib(vt, 1)} (${F.pct(rv.vramFrac * 100, 0)})`;
+        }
+
+        if (rv.metaLabel) {
+            const meta: string[] = [];
+            if (typeof g['mem_clock_mhz'] === 'number') meta.push(`${this.ctx._('Mem')} ${F.mhz(g['mem_clock_mhz'])}`);
+            if (typeof g['enc_util'] === 'number' || typeof g['dec_util'] === 'number') {
+                meta.push(`${this.ctx._('Enc/Dec')} ${F.pct(g['enc_util'] as number | null, 0)}/${F.pct(g['dec_util'] as number | null, 0)}`);
+            }
+            if (typeof g['fan_pct'] === 'number') meta.push(`${this.ctx._('Fan')} ${F.pct(g['fan_pct'], 0)}`);
+            const pc = g['pcie'] as Json | undefined;
+            if (pc?.['gen']) meta.push(`PCIe ${pc['gen']} ×${pc['width']}`);
+            if (meta.length === 0 && typeof g['clock_min_mhz'] === 'number' && typeof g['clock_max_mhz'] === 'number') {
+                meta.push(`${this.ctx._('Range')} ${F.mhz(g['clock_min_mhz'])}–${F.mhz(g['clock_max_mhz'])}`);
+            }
+            rv.metaLabel.text = meta.join(' · ');
+            rv.metaLabel.visible = meta.length > 0;
         }
     }
 
@@ -255,7 +395,7 @@ export class GpuWidget extends WidgetBase {
             if (typeof gpu['util'] === 'number') s.util.push(ts, gpu['util']);
             if (typeof gpu['temp'] === 'number') s.temp.push(ts, gpu['temp']);
         }
-        this.renderCompact();
+        this.syncCompact();
         if (this.expanded) this.renderDetail();
         this.repaintAll();
     }
@@ -265,8 +405,8 @@ export class GpuWidget extends WidgetBase {
     }
 
     protected override refreshAll(): void {
-        if (this._view) this.renderCompact();
+        if (this._view) this.syncCompact();
+        if (this.expanded && this._detailView) this.renderDetail();
         this.repaintAll();
-        void this._lastKey;
     }
 }

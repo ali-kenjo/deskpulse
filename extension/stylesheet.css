@@ -1,12 +1,14 @@
 /* Deskpulse. Text colours follow the card's measured brightness (dp-light = light text). */
 .dp-card { color: rgba(255,255,255,0.96); }
-.dp-card.dp-dark { color: rgba(18,18,23,0.9); }
+.dp-card.dp-dark { color: rgba(18,18,23,0.92); }
+.dp-card.dp-light.dp-floating StLabel { text-shadow: 0 1px 4px rgba(0,0,0,0.72); }
+.dp-card.dp-dark.dp-floating StLabel { text-shadow: 0 1px 3px rgba(255,255,255,0.75); }
 
 .dp-title { font-size: 8pt; font-weight: 700; letter-spacing: 0.7px; }
-.dp-light .dp-title, .dp-light .dp-dim { color: rgba(255,255,255,0.66); }
-.dp-dark .dp-title, .dp-dark .dp-dim { color: rgba(18,18,23,0.62); }
-.dp-light .dp-faint { color: rgba(255,255,255,0.42); }
-.dp-dark .dp-faint { color: rgba(18,18,23,0.4); }
+.dp-light .dp-title, .dp-light .dp-dim { color: rgba(255,255,255,0.72); }
+.dp-dark .dp-title, .dp-dark .dp-dim { color: rgba(18,18,23,0.66); }
+.dp-light .dp-faint { color: rgba(255,255,255,0.48); }
+.dp-dark .dp-faint { color: rgba(18,18,23,0.45); }
 
 .dp-num { font-feature-settings: "tnum"; }
 .dp-big { font-size: 26pt; font-weight: 700; font-feature-settings: "tnum"; }
@@ -15,6 +17,14 @@
 .dp-unit { font-size: 10pt; font-weight: 600; }
 .dp-small { font-size: 9pt; font-feature-settings: "tnum"; }
 .dp-tiny { font-size: 8pt; font-feature-settings: "tnum"; }
+.dp-micro { font-size: 7.5pt; font-feature-settings: "tnum"; }
+.dp-stat-key { font-size: 7.5pt; font-weight: 600; letter-spacing: 0.3px; }
+.dp-light .dp-stat-key { color: rgba(255,255,255,0.56); }
+.dp-dark .dp-stat-key { color: rgba(18,18,23,0.56); }
+.dp-stat-val { font-size: 8.5pt; font-weight: 600; font-feature-settings: "tnum"; }
+.dp-section { margin-top: 5px; padding-top: 5px; border-top-width: 1px; }
+.dp-light .dp-section { border-color: rgba(255,255,255,0.1); }
+.dp-dark .dp-section { border-color: rgba(18,18,23,0.09); }
 .dp-heading { font-size: 8pt; font-weight: 700; letter-spacing: 0.7px; padding-top: 12px; padding-bottom: 4px; }
 .dp-light .dp-heading { color: rgba(255,255,255,0.55); }
 .dp-dark .dp-heading { color: rgba(18,18,23,0.55); }

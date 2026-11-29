@@ -132,31 +132,35 @@ impl UsageStore {
                 return;
             }
         };
-        for ((day, iface), (rx, txb)) in self.pending.drain() {
-            let _ = tx.execute(
+        for ((day, iface), (rx, txb)) in &self.pending {
+            if let Err(e) = tx.execute(
                 "INSERT INTO usage(day,iface,rx,tx) VALUES(?1,?2,?3,?4) ON CONFLICT(day,iface) DO UPDATE SET rx=rx+?3, tx=tx+?4",
-                params![day, iface, rx as i64, txb as i64],
-            );
+                params![day, iface, *rx as i64, *txb as i64],
+            ) {
+                tracing::warn!("usage flush row: {e}");
+                return;
+            }
         }
         for (iface, (rx, txb)) in &self.last {
-            let _ = tx.execute(
+            if let Err(e) = tx.execute(
                 "INSERT INTO counters(iface,boot_id,rx,tx) VALUES(?1,?2,?3,?4) ON CONFLICT(iface) DO UPDATE SET boot_id=?2, rx=?3, tx=?4",
                 params![iface, self.boot_id, *rx as i64, *txb as i64],
-            );
+            ) {
+                tracing::warn!("usage flush counter: {e}");
+                return;
+            }
         }
-        let _ = tx.commit();
+        match tx.commit() {
+            Ok(()) => self.pending.clear(),
+            Err(e) => tracing::warn!("usage flush commit: {e}"),
+        }
     }
 
     pub fn reset(&mut self) {
         self.pending.clear();
         let _ = self.conn.execute("DELETE FROM usage", []);
-    }
-
-    fn pending_for(&self, day: &str, iface: Option<&str>) -> (u64, u64) {
-        self.pending
-            .iter()
-            .filter(|((d, i), _)| d == day && iface.is_none_or(|x| x == i))
-            .fold((0, 0), |a, (_, v)| (a.0 + v.0, a.1 + v.1))
+        // Persist current kernel counters so a daemon restart right after reset does not replay bytes since boot.
+        self.flush();
     }
 
     /// Totals for a day range (inclusive), per interface, merged with unflushed deltas.
@@ -178,18 +182,39 @@ impl UsageStore {
         m
     }
 
+    /// Daily totals across all interfaces for a day range in one query, merged with pending deltas.
+    fn daily_totals(&self, from: Ymd, to: Ymd) -> HashMap<String, (u64, u64)> {
+        let mut m: HashMap<String, (u64, u64)> = HashMap::new();
+        let (fs, ts) = (from.to_string(), to.to_string());
+        if let Ok(mut st) = self.conn.prepare("SELECT day, SUM(rx), SUM(tx) FROM usage WHERE day >= ?1 AND day <= ?2 GROUP BY day")
+            && let Ok(rows) = st.query_map(params![&fs, &ts], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))) {
+                for (day, rx, tx) in rows.flatten() {
+                    m.insert(day, (rx as u64, tx as u64));
+                }
+            }
+        for ((d, _), v) in &self.pending {
+            if *d >= fs && *d <= ts {
+                let e = m.entry(d.clone()).or_insert((0, 0));
+                e.0 += v.0;
+                e.1 += v.1;
+            }
+        }
+        m
+    }
+
     pub fn report(&self, today: Ymd, start_day: u32) -> Value {
         let cs = cycle_start(today, start_day);
         let month = self.range_totals(cs, today);
         let day = self.range_totals(today, today);
-        let _ = self.pending_for("", None);
-        // Last 30 days, daily totals across interfaces.
-        let mut series = Vec::new();
+        // Last 30 days, daily totals across interfaces in a single SQL query.
         let t0 = today.days();
+        let from30 = Ymd::from_days(t0 - 29);
+        let by_day = self.daily_totals(from30, today);
+        let mut series = Vec::with_capacity(30);
         for i in (0..30).rev() {
-            let d = Ymd::from_days(t0 - i);
-            let tot = self.range_totals(d, d).values().fold((0u64, 0u64), |a, v| (a.0 + v.0, a.1 + v.1));
-            series.push(json!({ "day": d.to_string(), "rx": tot.0, "tx": tot.1 }));
+            let d = Ymd::from_days(t0 - i).to_string();
+            let tot = by_day.get(&d).copied().unwrap_or((0, 0));
+            series.push(json!({ "day": d, "rx": tot.0, "tx": tot.1 }));
         }
         let sum = |m: &HashMap<String, (u64, u64)>| m.values().fold((0u64, 0u64), |a, v| (a.0 + v.0, a.1 + v.1));
         let per = |m: &HashMap<String, (u64, u64)>| {
@@ -199,6 +224,7 @@ impl UsageStore {
         };
         let (dt, mt) = (sum(&day), sum(&month));
         json!({
+            "available": true,
             "today": { "rx": dt.0, "tx": dt.1, "interfaces": per(&day) },
             "cycle": { "start": cs.to_string(), "rx": mt.0, "tx": mt.1, "interfaces": per(&month) },
             "last30": series,
@@ -235,6 +261,7 @@ mod tests {
         s.record("wlo1", 100, 50, d); // reset: counted as 100 / 50
         s.flush();
         let r = s.report(d, 1);
+        assert_eq!(r["available"], true);
         assert_eq!(r["today"]["rx"], 3100);
         assert_eq!(r["today"]["tx"], 750);
         // Totals persist across a flush and are merged with pending data.

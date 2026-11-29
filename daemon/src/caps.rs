@@ -60,7 +60,7 @@ pub fn compute(root: &Root, i: &CapInputs) -> Value {
     ));
     let throttle = root.exists("/sys/devices/system/cpu/cpu0/thermal_throttle/core_throttle_count");
     v.push(cap("cpu.throttle", "Thermal throttling counters", throttle, "The kernel exposes no thermal_throttle counters (Intel only)", "AMD CPUs do not provide these counters.", json!({})));
-    let rapl_present = root.exists("/sys/class/powercap/intel-rapl:0/energy_uj");
+    let rapl_present = cpu::find_rapl_dir(root).is_some();
     v.push(cap(
         "cpu.power", "CPU package power (RAPL)", i.rapl_readable,
         if rapl_present { "The energy counter is readable by root only (protection against the Platypus side-channel attack)" } else { "No RAPL energy counter on this CPU" },

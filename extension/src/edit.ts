@@ -13,6 +13,7 @@ import type {LayoutManager} from './layout.js';
 import {grabModal, grabPointer, type MonitorInfo} from './shellCompat.js';
 import type {WidgetBase} from './widgets/base.js';
 import {clamp} from './format.js';
+import {normalizeAngle, shouldSwapAspect} from './viz/rotation.js';
 import type {WidgetContext} from './widgets/context.js';
 
 const SNAP_PX = 6;
@@ -22,6 +23,7 @@ interface Chrome {
     surface: St.Widget;
     outline: St.Widget;
     buttons: St.BoxLayout;
+    leftButtons: St.BoxLayout | null;
     handle: St.Widget;
 }
 
@@ -47,6 +49,7 @@ export class EditController {
     private _outside: {actor: Clutter.Actor; id: number} | null = null;
     private _idles = new Set<number>();
     private _dragging = false;
+    private _cancelDrag: (() => void) | null = null;
 
     constructor(layout: LayoutManager, openPrefs: (widgetId: string) => void) {
         this._layout = layout;
@@ -71,6 +74,7 @@ export class EditController {
             const b = this._bindings.get(w.record.id);
             if (b) b.chrome.root.visible = this._editing;
             w.editing = this._editing;
+            w.updateReactivity();
         }
         if (this._expanded && !this._layout.widgets.has(this._expanded.record.id)) this.releaseExpanded();
     }
@@ -123,13 +127,15 @@ export class EditController {
         chrome.root.visible = this._editing;
     }
 
-    /** True when the point is on the gear or the remove button of a widget's edit chrome. */
+    /** True when the point is on any edit-chrome button (gear, remove, or visualizer rotate). */
     private onEditButton(chrome: Chrome, x: number, y: number): boolean {
-        return chrome.buttons.get_children().some(c => {
-            const [bx, by] = c.get_transformed_position();
-            const [bw, bh] = c.get_transformed_size();
-            return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
-        });
+        const hit = (box: St.BoxLayout | null) =>
+            !!box?.get_children().some(c => {
+                const [bx, by] = c.get_transformed_position();
+                const [bw, bh] = c.get_transformed_size();
+                return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
+            });
+        return hit(chrome.buttons) || hit(chrome.leftButtons);
     }
 
     /** Run `fn` once the current event is finished (never from inside the signal of a widget it destroys). */
@@ -206,6 +212,14 @@ export class EditController {
                 this.sync();
             });
         }, 'dp-edit-danger'));
+        // Visualizers get a top-left quick-rotate 90° button so orientation can be changed visually on desktop.
+        let leftButtons: St.BoxLayout | null = null;
+        if (w.record.type === 'visualizer') {
+            leftButtons = new St.BoxLayout({x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.START, style: 'spacing: 6px; margin: 8px;'});
+            leftButtons.add_child(mkBtn('object-rotate-right-symbolic', () => {
+                this.later(() => this.rotateVisualizer90(w));
+            }));
+        }
         const handle = new St.Widget({style_class: 'dp-edit-handle', x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END, reactive: true, style: 'margin: 6px;'});
         handle.connect('button-press-event', (_h, ev: Clutter.Event) => {
             const [x, y] = ev.get_coords();
@@ -214,10 +228,45 @@ export class EditController {
         });
         root.add_child(surface);
         root.add_child(outline);
+        if (leftButtons) root.add_child(leftButtons);
         root.add_child(buttons);
         root.add_child(handle);
         w.actor.add_child(root);
-        return {root, surface, outline, buttons, handle};
+        return {root, surface, outline, buttons, leftButtons, handle};
+    }
+
+    /** Rotate a sound visualizer by +90° and swap its card width/height when crossing horizontal ↔ vertical. */
+    private rotateVisualizer90(w: WidgetBase): void {
+        const rec = w.record;
+        this._layout.pushUndo();
+        const oldDeg = typeof rec.opts['rotation'] === 'number' ? rec.opts['rotation'] : 0;
+        const newDeg = normalizeAngle(Math.round(oldDeg / 90) * 90 + 90);
+        const opts: Record<string, unknown> = {...rec.opts, rotation: newDeg};
+        const copy = {...rec, opts};
+        const isHalo = copy.opts['design'] === 'halo';
+        const isEdge = copy.opts['design'] === 'aurora' && copy.opts['variant'] === 'edge';
+        if (isEdge) {
+            const edges = ['bottom', 'left', 'top', 'right'];
+            const idx = edges.indexOf(String(copy.opts['edge'] ?? 'bottom'));
+            copy.opts['edge'] = edges[(idx + 1) % 4];
+        } else if (!isHalo && shouldSwapAspect(oldDeg, newDeg)) {
+            const mon = this._layout.monitorFor(copy);
+            const s = w.scale;
+            let nw = copy.h;
+            let nh = copy.w;
+            if (mon) {
+                nw = clamp(nw, 96, Math.round(mon.workArea.width / s));
+                nh = clamp(nh, 96, Math.round(mon.workArea.height / s));
+                copy.x = clamp(copy.x, 0, Math.max(0, Math.round(mon.workArea.width - nw * s)));
+                copy.y = clamp(copy.y, 0, Math.max(0, Math.round(mon.workArea.height - nh * s)));
+            }
+            copy.w = nw;
+            copy.h = nh;
+        }
+        this._layout.removeWidget(rec.id, false);
+        this._layout.addWidget(copy);
+        this._layout.saveLayout();
+        this.sync();
     }
 
     // ------------------------------------------------------------ edit mode
@@ -230,6 +279,7 @@ export class EditController {
             this.releaseExpanded();
             this.showPalette();
         } else {
+            this._cancelDrag?.();
             this.hidePalette();
             this.clearGuides();
             this._layout.flush();
@@ -338,16 +388,28 @@ export class EditController {
             w.applyGeometry();
             return Clutter.EVENT_STOP;
         });
-        const up = w.actor.connect('button-release-event', () => {
-            w.actor.disconnect(motion);
-            w.actor.disconnect(up);
-            release();
+        const finish = (commit: boolean) => {
+            if (!this._dragging) return;
+            this._cancelDrag = null;
             this._dragging = false;
+            try {
+                w.actor.disconnect(motion);
+                w.actor.disconnect(up);
+            } catch {
+                // actor already destroyed
+            }
+            release();
             this.clearGuides();
-            w.requestBackdrop();
-            this._layout.saveLayout();
+            if (commit) {
+                w.requestBackdrop();
+                this._layout.saveLayout();
+            }
+        };
+        const up = w.actor.connect('button-release-event', () => {
+            finish(true);
             return Clutter.EVENT_STOP;
         });
+        this._cancelDrag = () => finish(false);
     }
 
     /** Grid snapping plus alignment guides to the work area and to other widgets. */
@@ -413,22 +475,39 @@ export class EditController {
             w.applyGeometry();
             return Clutter.EVENT_STOP;
         });
-        const up = w.actor.connect('button-release-event', () => {
-            w.actor.disconnect(motion);
-            w.actor.disconnect(up);
-            release();
+        const finish = (commit: boolean) => {
+            if (!this._dragging) return;
+            this._cancelDrag = null;
             this._dragging = false;
-            this._layout.saveLayout();
-            // The content adapts to the new size (graphs appear, layouts switch): rebuild the widget.
-            const copy = {...rec, opts: {...rec.opts}};
-            this._layout.removeWidget(rec.id, false);
-            this._layout.addWidget(copy);
-            this.sync();
+            try {
+                w.actor.disconnect(motion);
+                w.actor.disconnect(up);
+            } catch {
+                // actor already destroyed
+            }
+            release();
+            if (commit) {
+                this._layout.saveLayout();
+                // The content adapts to the new size (graphs appear, layouts switch): rebuild the widget
+                // after the current signal finishes so w.actor is never destroyed mid-handler.
+                const copy = {...rec, opts: {...rec.opts}};
+                this.later(() => {
+                    if (!this._layout.widgets.has(rec.id)) return;
+                    this._layout.removeWidget(rec.id, false);
+                    this._layout.addWidget(copy);
+                    this.sync();
+                });
+            }
+        };
+        const up = w.actor.connect('button-release-event', () => {
+            finish(true);
             return Clutter.EVENT_STOP;
         });
+        this._cancelDrag = () => finish(false);
     }
 
     destroy(): void {
+        this._cancelDrag?.();
         for (const id of this._idles) GLib.source_remove(id);
         this._idles.clear();
         this.releaseExpanded();

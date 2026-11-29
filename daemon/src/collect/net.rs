@@ -121,9 +121,10 @@ impl Net {
         };
         let (rx, tx) = primary.as_ref().and_then(|p| rates.get(p)).copied().unwrap_or((0.0, 0.0));
         let kind = primary.as_ref().map(|p| iface_kind(&self.root, p));
+        let gateway = default.and_then(|d| if d.1 == "0.0.0.0" { None } else { Some(d.1) });
         json!({
             "primary": primary, "kind": kind, "rx_bps": rx.round(), "tx_bps": tx.round(),
-            "gateway": default.map(|d| d.1), "interfaces": list,
+            "gateway": gateway, "interfaces": list,
             "connected": primary.is_some(),
         })
     }

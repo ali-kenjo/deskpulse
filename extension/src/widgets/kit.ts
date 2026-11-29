@@ -39,6 +39,33 @@ export function statRow(label: string, value = '–'): {row: St.BoxLayout; value
     return {row, value: v, label: l};
 }
 
+/** Compact stacked micro-tile (small dim key above bold tabular value) for always-visible card sections. */
+export function miniStat(label: string, value = '–'): {box: St.BoxLayout; value: St.Label; label: St.Label} {
+    const box = vbox(0, {x_expand: true});
+    const l = lbl(label, 'dp-stat-key', {}, true);
+    const v = lbl(value, 'dp-stat-val', {}, true);
+    box.add_child(l);
+    box.add_child(v);
+    return {box, value: v, label: l};
+}
+
+/** Compact 2-column grid of miniStat tiles separated by a subtle top rule. */
+export function statGrid(entries: Array<[string, string]>): {box: St.BoxLayout; values: Record<string, St.Label>} {
+    const box = vbox(4, {style_class: 'dp-section'});
+    const values: Record<string, St.Label> = {};
+    for (let i = 0; i < entries.length; i += 2) {
+        const row = hbox(10);
+        for (let j = 0; j < 2 && i + j < entries.length; j++) {
+            const [key, title] = entries[i + j] as [string, string];
+            const cell = miniStat(title);
+            values[key] = cell.value;
+            row.add_child(cell.box);
+        }
+        box.add_child(row);
+    }
+    return {box, values};
+}
+
 export function chip(text: string, kind: '' | 'warn' | 'crit' | 'good' = ''): St.Label {
     return lbl(text, `dp-chip${kind ? ` dp-chip-${kind}` : ''}`);
 }
@@ -98,15 +125,17 @@ export interface ProcItem {
     mem_kind: string;
 }
 
-/** Top-process list with app icons (used by the CPU and RAM widgets). */
+/** Top-process list with app icons (used by the CPU and RAM widgets, in compact or detailed style). */
 export class ProcList {
     readonly box: St.BoxLayout;
     private _rows: St.BoxLayout[] = [];
     private readonly _count: number;
+    private readonly _compact: boolean;
 
-    constructor(count = 5) {
+    constructor(count = 5, compact = false) {
         this._count = count;
-        this.box = vbox(6);
+        this._compact = compact;
+        this.box = vbox(compact ? 3 : 6);
     }
 
     update(items: ProcItem[], value: (p: ProcItem) => string, sub: (p: ProcItem) => string): void {
@@ -115,17 +144,22 @@ export class ProcList {
         shown.forEach((p, i) => {
             let row = this._rows[i];
             if (!row) {
-                row = hbox(8);
+                row = hbox(this._compact ? 6 : 8, {y_align: Clutter.ActorAlign.CENTER});
                 this._rows.push(row);
                 this.box.add_child(row);
             }
             row.destroy_all_children();
-            row.add_child(appIcon(p.icon, 20));
-            const col = vbox(0, {x_expand: true});
-            col.add_child(lbl(p.name, 'dp-small', {}, true));
-            col.add_child(lbl(sub(p), 'dp-tiny dp-dim'));
-            row.add_child(col);
-            row.add_child(lbl(value(p), 'dp-small dp-num', {x_align: Clutter.ActorAlign.END}));
+            row.add_child(appIcon(p.icon, this._compact ? 14 : 20));
+            if (this._compact) {
+                row.add_child(lbl(p.name, 'dp-tiny', {x_expand: true}, true));
+                row.add_child(lbl(value(p), 'dp-tiny dp-num dp-dim', {x_align: Clutter.ActorAlign.END}));
+            } else {
+                const col = vbox(0, {x_expand: true});
+                col.add_child(lbl(p.name, 'dp-small', {}, true));
+                col.add_child(lbl(sub(p), 'dp-tiny dp-dim'));
+                row.add_child(col);
+                row.add_child(lbl(value(p), 'dp-small dp-num', {x_align: Clutter.ActorAlign.END}));
+            }
         });
     }
 }

@@ -106,6 +106,8 @@ export class DesktopLayer {
     private _overviewIds: number[] = [];
     private _idle = 0;
     private _verify = 0;
+    private _locked = false;
+    private _inOverview = false;
 
     constructor() {
         this.actor = new Clutter.Actor({
@@ -121,9 +123,27 @@ export class DesktopLayer {
         for (const sig of ['map', 'destroy', 'unminimize', 'switch-workspace']) {
             this._wmSignals.push(global.window_manager.connect(sig as never, () => this._queueRestack()));
         }
-        // Hide the layer entirely in the overview (the window group already is hidden there, this is belt and braces).
-        this._overviewIds.push(Main.overview.connect('showing', () => (this.actor.visible = false)));
-        this._overviewIds.push(Main.overview.connect('hidden', () => (this.actor.visible = true)));
+        // Hide the layer entirely in the overview and while locked (independent flags so overview hide cannot reveal on lock).
+        this._inOverview = Main.overview.visible;
+        this._syncVisible();
+        this._overviewIds.push(Main.overview.connect('showing', () => {
+            this._inOverview = true;
+            this._syncVisible();
+        }));
+        this._overviewIds.push(Main.overview.connect('hidden', () => {
+            this._inOverview = false;
+            this._syncVisible();
+        }));
+    }
+
+    setLocked(locked: boolean): void {
+        if (locked === this._locked) return;
+        this._locked = locked;
+        this._syncVisible();
+    }
+
+    private _syncVisible(): void {
+        this.actor.visible = !this._locked && !this._inOverview;
     }
 
     private _resize(): void {
@@ -198,16 +218,13 @@ export class CoverageWatcher {
     private _ids: Array<[GObjectLike, number]> = [];
     private _timeout = 0;
     private _poll = 0;
+    private _paused = false;
+    private _active = true;
     private readonly _cb: () => void;
 
     constructor(cb: () => void) {
         this._cb = cb;
-        // The window signals fire while a window is still closing or animating, so the answer can be stale
-        // when they are handled. A visualizer that was judged "covered" would then stay stopped: look again.
-        this._poll = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
-            this._cb();
-            return GLib.SOURCE_CONTINUE;
-        });
+        this._syncPoll();
         const wm = global.window_manager;
         for (const sig of ['minimize', 'unminimize', 'size-changed', 'switch-workspace', 'map', 'destroy']) {
             this._ids.push([wm, wm.connect(sig as never, () => this._queue())]);
@@ -216,8 +233,47 @@ export class CoverageWatcher {
         this._ids.push([Main.overview, Main.overview.connect('hidden', () => this._queue())]);
     }
 
+    /** Enable polling only while at least one animated widget is on the desktop and screen is unlocked. */
+    setActive(on: boolean): void {
+        if (on === this._active) return;
+        this._active = on;
+        this._syncPoll();
+    }
+
+    pause(): void {
+        if (this._paused) return;
+        this._paused = true;
+        if (this._timeout) {
+            GLib.source_remove(this._timeout);
+            this._timeout = 0;
+        }
+        this._syncPoll();
+    }
+
+    resume(): void {
+        if (!this._paused) return;
+        this._paused = false;
+        this._syncPoll();
+        if (this._active) this._queue();
+    }
+
+    private _syncPoll(): void {
+        const want = this._active && !this._paused;
+        if (want && !this._poll) {
+            // The window signals fire while a window is still closing or animating, so the answer can be stale
+            // when they are handled. A visualizer that was judged "covered" would then stay stopped: look again.
+            this._poll = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+                this._cb();
+                return GLib.SOURCE_CONTINUE;
+            });
+        } else if (!want && this._poll) {
+            GLib.source_remove(this._poll);
+            this._poll = 0;
+        }
+    }
+
     private _queue(): void {
-        if (this._timeout) return;
+        if (this._paused || !this._active || this._timeout) return;
         this._timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
             this._timeout = 0;
             this._cb();

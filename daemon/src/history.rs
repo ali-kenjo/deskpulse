@@ -16,13 +16,16 @@ struct Series {
 
 impl Series {
     fn push(&mut self, ts_ms: i64, v: f64) {
-        if self.sec.len() == SEC_CAP {
-            self.sec.pop_front();
-        }
-        // Keep one point per second: replace the last one if it is in the same second.
+        // Keep one point per second: replace the last one if it is in the same second,
+        // without prematurely dropping the oldest point when already at capacity.
         match self.sec.back_mut() {
             Some(last) if last.0 / 1000 == ts_ms / 1000 => *last = (ts_ms, v as f32),
-            _ => self.sec.push_back((ts_ms, v as f32)),
+            _ => {
+                if self.sec.len() == SEC_CAP {
+                    self.sec.pop_front();
+                }
+                self.sec.push_back((ts_ms, v as f32));
+            }
         }
         let minute = ts_ms / 60_000;
         if self.acc_n > 0 && minute != self.acc_minute {
@@ -124,5 +127,18 @@ mod tests {
         h.push("a", 1000, 1.0);
         h.push("a", 1500, 2.0);
         assert_eq!(h.get("a", 10, 2000).len(), 1);
+    }
+
+    #[test]
+    fn same_second_at_capacity_keeps_full_window() {
+        let mut h = History::default();
+        for i in 0..SEC_CAP as i64 {
+            h.push("a", i * 1000, i as f64);
+        }
+        // Sub-second update in the same final second must overwrite in place without shrinking the ring.
+        h.push("a", (SEC_CAP as i64 - 1) * 1000 + 500, 9999.0);
+        let pts = h.get("a", SEC_CAP as u32, SEC_CAP as i64 * 1000);
+        assert_eq!(pts.len(), SEC_CAP);
+        assert_eq!(pts.last().unwrap().1, 9999.0);
     }
 }

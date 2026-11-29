@@ -12,7 +12,7 @@ export class Pillars implements Design {
     private _cap = new Float32Array(48);
     private _hold = new Float32Array(48);
     private _vel = new Float32Array(48);
-    private _n = 0;
+    private _n = 24;
     variant: PillarsVariant = 'rise';
 
     bandCount(w: number): number {

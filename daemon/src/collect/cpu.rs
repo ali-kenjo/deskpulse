@@ -92,6 +92,7 @@ pub struct CpuInfo {
     pub flags: Vec<String>,
     pub mhz: Vec<f64>,
     pub core_ids: Vec<u32>,
+    pub processor_count: usize,
 }
 
 pub fn parse_cpuinfo(text: &str) -> CpuInfo {
@@ -105,6 +106,7 @@ pub fn parse_cpuinfo(text: &str) -> CpuInfo {
         if get("processor").is_none() {
             continue;
         }
+        info.processor_count += 1;
         if info.model.is_empty() {
             info.model = get("model name").or_else(|| get("Model Name")).unwrap_or_default();
             info.vendor = get("vendor_id").unwrap_or_default();
@@ -222,6 +224,14 @@ pub fn thermal_zone_fallback(root: &Root) -> Option<f64> {
     best
 }
 
+/// Find the primary RAPL package directory across kernel powercap layouts.
+pub fn find_rapl_dir(root: &Root) -> Option<String> {
+    ["/sys/class/powercap/intel-rapl:0", "/sys/class/powercap/intel-rapl/intel-rapl:0"]
+        .iter()
+        .find(|p| root.exists(&format!("{p}/energy_uj")))
+        .map(|s| s.to_string())
+}
+
 pub struct Cpu {
     root: Root,
     prev_total: CpuTimes,
@@ -233,6 +243,7 @@ pub struct Cpu {
     rapl_range: u64,
     throttle_prev: Option<u64>,
     throttle_last_rise: Option<Instant>,
+    proc_count_cache: Option<(usize, Instant)>,
 }
 
 impl Cpu {
@@ -241,10 +252,7 @@ impl Cpu {
         let thread_core: Vec<u32> = (0..n)
             .map(|i| root.read_num::<u32>(&format!("/sys/devices/system/cpu/cpu{i}/topology/core_id")).unwrap_or(i as u32))
             .collect();
-        let rapl = ["/sys/class/powercap/intel-rapl:0", "/sys/class/powercap/intel-rapl/intel-rapl:0"]
-            .iter()
-            .find(|p| root.exists(&format!("{p}/energy_uj")))
-            .map(|s| s.to_string());
+        let rapl = find_rapl_dir(root);
         let rapl_range = rapl
             .as_ref()
             .and_then(|p| root.read_num::<u64>(&format!("{p}/max_energy_range_uj")))
@@ -260,6 +268,7 @@ impl Cpu {
             rapl_range,
             throttle_prev: None,
             throttle_last_rise: None,
+            proc_count_cache: None,
         }
     }
 
@@ -337,11 +346,25 @@ impl Cpu {
             .map(|c| opt_f(temps.cores.get(c).copied()))
             .collect();
 
-        let load: Vec<f64> = self
+        let loadavg = self.root.read("/proc/loadavg").unwrap_or_default();
+        let load: Vec<f64> = loadavg.split_whitespace().take(3).filter_map(|x| x.parse().ok()).collect();
+        let threads_total = loadavg
+            .split_whitespace()
+            .nth(3)
+            .and_then(|x| x.split_once('/'))
+            .and_then(|(_, t)| t.parse::<u64>().ok());
+        let uptime = self
             .root
-            .read("/proc/loadavg")
-            .map(|s| s.split_whitespace().take(3).filter_map(|x| x.parse().ok()).collect())
-            .unwrap_or_default();
+            .read("/proc/uptime")
+            .and_then(|s| s.split_whitespace().next().and_then(|x| x.parse::<f64>().ok()));
+        let procs = match self.proc_count_cache {
+            Some((n, t)) if !expanded && t.elapsed().as_secs() < 3 => n,
+            _ => {
+                let n = self.root.list("/proc").iter().filter(|e| e.bytes().all(|b| b.is_ascii_digit())).count();
+                self.proc_count_cache = Some((n, Instant::now()));
+                n
+            }
+        };
 
         let throttle_now = self.throttle_count();
         let mut throttle_active = false;
@@ -362,7 +385,7 @@ impl Cpu {
             self.root.read_num::<u8>("/sys/devices/system/cpu/cpufreq/boost").map(|v| v == 1)
         };
 
-        let mut v = json!({
+        json!({
             "usage": round1(usage),
             "user": round1(user),
             "system": round1(sys),
@@ -376,6 +399,9 @@ impl Cpu {
             "temp_crit": opt_f(temps.crit),
             "temp_source": temps.source,
             "load": load,
+            "uptime_s": uptime.map(|u| u.round()),
+            "process_count": procs,
+            "thread_count": threads_total,
             "governor": self.root.read_trim(&format!("{cpu0}/scaling_governor")),
             "epp": self.root.read_trim(&format!("{cpu0}/energy_performance_preference")),
             "turbo": turbo,
@@ -383,26 +409,7 @@ impl Cpu {
             "on_battery": on_battery,
             "throttle": { "available": throttle_now.is_some(), "active": throttle_active, "count": throttle_now },
             "power_w": opt_f(power_w),
-        });
-        if expanded {
-            let uptime = self.root.read("/proc/uptime").and_then(|s| s.split_whitespace().next().and_then(|x| x.parse::<f64>().ok()));
-            let procs = self
-                .root
-                .list("/proc")
-                .iter()
-                .filter(|e| e.bytes().all(|b| b.is_ascii_digit()))
-                .count();
-            let loadavg = self.root.read("/proc/loadavg").unwrap_or_default();
-            let threads_total = loadavg
-                .split_whitespace()
-                .nth(3)
-                .and_then(|x| x.split_once('/'))
-                .and_then(|(_, t)| t.parse::<u64>().ok());
-            v["uptime_s"] = json!(uptime.map(|u| u.round()));
-            v["process_count"] = json!(procs);
-            v["thread_count"] = json!(threads_total);
-        }
-        v
+        })
     }
 
     fn sample_power(&mut self) -> Option<f64> {
@@ -423,7 +430,8 @@ impl Cpu {
 
     pub fn static_info(root: &Root) -> Value {
         let info = parse_cpuinfo(&root.read("/proc/cpuinfo").unwrap_or_default());
-        let threads = info.mhz.len().max(info.core_ids.len());
+        let sys_cpus = root.list("/sys/devices/system/cpu").iter().filter(|e| e.strip_prefix("cpu").is_some_and(|r| r.parse::<u32>().is_ok())).count();
+        let threads = info.processor_count.max(info.mhz.len()).max(info.core_ids.len()).max(sys_cpus);
         let mut cores: Vec<u32> = info.core_ids.clone();
         cores.sort_unstable();
         cores.dedup();
@@ -465,7 +473,7 @@ impl Cpu {
         let isa: Vec<&str> = wanted.iter().filter(|(f, _)| info.flags.iter().any(|x| x == f)).map(|(_, n)| *n).collect();
 
         // Power limits.
-        let rapl = "/sys/class/powercap/intel-rapl:0";
+        let rapl = find_rapl_dir(root).unwrap_or_else(|| "/sys/class/powercap/intel-rapl:0".to_string());
         let pl = |n: u8| root.read_num::<f64>(&format!("{rapl}/constraint_{n}_power_limit_uw")).map(|v| v / 1e6);
         let pl_name = |n: u8| root.read_trim(&format!("{rapl}/constraint_{n}_name"));
         let mut limits = Vec::new();
@@ -543,5 +551,13 @@ mod tests {
     fn codename_unknown_is_none() {
         assert_eq!(codename("GenuineIntel", 6, 0x01, "x"), None);
         assert_eq!(codename("Other", 1, 1, "x"), None);
+    }
+
+    #[test]
+    fn cpuinfo_without_mhz_or_core_id_still_counts_processors() {
+        let s = "processor\t: 0\nmodel name\t: ARMv8\n\nprocessor\t: 1\nmodel name\t: ARMv8\n";
+        let i = parse_cpuinfo(s);
+        assert_eq!(i.processor_count, 2);
+        assert_eq!(i.model, "ARMv8");
     }
 }

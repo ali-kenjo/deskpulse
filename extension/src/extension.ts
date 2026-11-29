@@ -48,7 +48,10 @@ export default class DeskpulseExtension extends Extension {
 
         client.start();
         layout.init();
-        layout.onChange = () => edit.sync();
+        layout.onChange = () => {
+            edit.sync();
+            this._coverage?.setActive(layout.hasVisualizers());
+        };
         edit.sync();
 
         // Daemon data → widgets.
@@ -75,13 +78,16 @@ export default class DeskpulseExtension extends Extension {
                 layout.reapplyAll();
             }
         }));
+        // ThemeManager already watches theme, accent-override, card-opacity, blur-strength and card-border.
         prefs.onChanged(
-            ['theme', 'accent-override', 'card-opacity', 'blur-strength', 'opacity', 'scale', 'temperature-unit', 'network-units', 'privacy-mode'],
+            ['opacity', 'scale', 'temperature-unit', 'network-units', 'privacy-mode'],
             () => {
                 layout.themeChanged();
                 layout.reapplyAll();
             },
         );
+        prefs.onChanged(['click-action'], () => layout.updateReactivity());
+        prefs.onChanged(['audio-sensitivity', 'audio-fps', 'audio-source'], () => layout.audioSettingsChanged());
         prefs.onChanged(
             ['poll-mode', 'poll-custom-ms', 'net-interface', 'ping-host', 'public-ip', 'public-ip-url', 'usage-enabled', 'usage-cycle-day', 'media-enabled', 'fetch-remote-art', 'alert-rules-json', 'alerts-enabled'],
             () => {
@@ -96,10 +102,12 @@ export default class DeskpulseExtension extends Extension {
 
         // Visualizers stop drawing while a window completely covers them.
         this._coverage = new CoverageWatcher(() => layout.setCovered());
+        this._coverage.setActive(layout.hasVisualizers());
         layout.setCovered();
 
         // Lock screen: pause the data streams so the daemon goes idle.
         this._unsubs.push(connectSessionMode(() => this._onSessionMode()));
+        this._onSessionMode();
         this._syncAlertSubscription();
         void this._refreshStatics();
         if (prefs.bool('edit-mode')) edit.setEditMode(true);
@@ -221,7 +229,9 @@ export default class DeskpulseExtension extends Extension {
             if (lock) w.pause();
             else w.resume();
         }
-        layout.layer.actor.visible = !lock;
+        if (lock) this._coverage?.pause();
+        else this._coverage?.resume();
+        layout.layer.setLocked(lock);
         this._syncAlertSubscription();
     }
 
@@ -230,6 +240,7 @@ export default class DeskpulseExtension extends Extension {
         if (!prefs || prefs.bool('first-run-done')) return;
         prefs.setBool('first-run-done', true);
         const id = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
+            this._timers = this._timers.filter(t => t !== id);
             notify(
                 this.gettext('Deskpulse is ready'),
                 this.gettext('Your widgets are on the right side of the desktop. Press Super+Alt+W to arrange them, or open Settings from the Extensions app to customise them.'),

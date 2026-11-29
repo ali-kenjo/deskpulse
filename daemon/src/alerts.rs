@@ -29,9 +29,26 @@ pub struct Alert {
     pub severity: &'static str,
 }
 
+/// Which topics were actually sampled in a tick. Rules for topics not sampled this tick are skipped
+/// without resetting their duration timer (otherwise out-of-phase subscriptions wipe pending alerts).
+#[derive(Clone, Copy, Debug)]
+pub struct SampledTopics {
+    pub cpu: bool,
+    pub ram: bool,
+    pub gpu: bool,
+    pub net: bool,
+}
+
+impl Default for SampledTopics {
+    fn default() -> Self {
+        SampledTopics { cpu: true, ram: true, gpu: true, net: true }
+    }
+}
+
 /// Values the rules look at, in each tick.
 #[derive(Default, Clone, Debug)]
 pub struct Inputs {
+    pub sampled: SampledTopics,
     pub cpu_temp: Option<f64>,
     pub cpu_temp_default: Option<f64>,
     pub gpu_temp: Option<f64>,
@@ -116,20 +133,31 @@ impl Engine {
     }
 
     pub fn feed(&mut self, inp: &Inputs, now: f64) -> Vec<Alert> {
+        struct Check<'a> {
+            name: &'a str,
+            sampled: bool,
+            value: Option<f64>,
+            derived: f64,
+            title: &'a str,
+            unit: &'a str,
+        }
         let mut out = Vec::new();
-        let checks: Vec<(&str, Option<f64>, f64, &str, &str)> = vec![
-            ("cpu_temp", inp.cpu_temp, Self::derive_temp_limit(inp.cpu_temp_default), "CPU is running hot", "°C"),
-            ("gpu_temp", inp.gpu_temp, Self::derive_temp_limit(inp.gpu_temp_default), "GPU is running hot", "°C"),
-            ("ram_pct", inp.ram_pct, f64::NAN, "Memory is almost full", "%"),
-            ("swap_pct", inp.swap_pct, f64::NAN, "Swap is filling up", "%"),
-            ("cpu_high", inp.cpu_usage, f64::NAN, "CPU has been busy for a long time", "%"),
-            ("net_lost", inp.net_connected.map(|c| if c { 0.0 } else { 1.0 }), f64::NAN, "Network connection lost", ""),
+        let checks = [
+            Check { name: "cpu_temp", sampled: inp.sampled.cpu, value: inp.cpu_temp, derived: Self::derive_temp_limit(inp.cpu_temp_default), title: "CPU is running hot", unit: "°C" },
+            Check { name: "gpu_temp", sampled: inp.sampled.gpu, value: inp.gpu_temp, derived: Self::derive_temp_limit(inp.gpu_temp_default), title: "GPU is running hot", unit: "°C" },
+            Check { name: "ram_pct", sampled: inp.sampled.ram, value: inp.ram_pct, derived: f64::NAN, title: "Memory is almost full", unit: "%" },
+            Check { name: "swap_pct", sampled: inp.sampled.ram, value: inp.swap_pct, derived: f64::NAN, title: "Swap is filling up", unit: "%" },
+            Check { name: "cpu_high", sampled: inp.sampled.cpu, value: inp.cpu_usage, derived: f64::NAN, title: "CPU has been busy for a long time", unit: "%" },
+            Check { name: "net_lost", sampled: inp.sampled.net, value: inp.net_connected.map(|c| if c { 0.0 } else { 1.0 }), derived: f64::NAN, title: "Network connection lost", unit: "" },
         ];
-        for (name, value, derived, title, unit) in checks {
+        for Check { name, sampled, value, derived, title, unit } in checks {
             let Some(rule) = self.rules.get(name).cloned() else { continue };
             let st = self.state.entry(name.to_string()).or_default();
             if !rule.enabled {
                 *st = State::default();
+                continue;
+            }
+            if !sampled {
                 continue;
             }
             let Some(v) = value else {
@@ -244,5 +272,28 @@ mod tests {
         assert_eq!(Engine::derive_temp_limit(None), 90.0);
         assert_eq!(Engine::derive_temp_limit(Some(95.0)), 85.0);
         assert_eq!(Engine::derive_temp_limit(Some(0.0)), 90.0);
+    }
+
+    #[test]
+    fn unsampled_topics_do_not_reset_pending_alerts() {
+        let mut e = Engine::new();
+        let ram_only = Inputs {
+            sampled: SampledTopics { cpu: false, ram: true, gpu: false, net: false },
+            ram_pct: Some(96.0),
+            ..Default::default()
+        };
+        let cpu_only = Inputs {
+            sampled: SampledTopics { cpu: true, ram: false, gpu: false, net: false },
+            cpu_usage: Some(15.0),
+            ..Default::default()
+        };
+        assert!(e.feed(&ram_only, 0.0).is_empty());
+        // Interleaved CPU ticks where RAM was not sampled must not wipe RAM's above_since timer.
+        assert!(e.feed(&cpu_only, 5.0).is_empty());
+        assert!(e.feed(&ram_only, 15.0).is_empty());
+        assert!(e.feed(&cpu_only, 20.0).is_empty());
+        let fired = e.feed(&ram_only, 30.0);
+        assert_eq!(fired.len(), 1);
+        assert_eq!(fired[0].rule, "ram_pct");
     }
 }

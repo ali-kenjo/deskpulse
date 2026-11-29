@@ -61,6 +61,9 @@ export class Prefs {
     setStr(key: string, v: string): void {
         this.gs.set_string(key, v);
     }
+    setInt(key: string, v: number): void {
+        this.gs.set_int(key, v);
+    }
     setBool(key: string, v: boolean): void {
         this.gs.set_boolean(key, v);
     }

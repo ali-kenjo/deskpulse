@@ -1,6 +1,15 @@
 //! Small parsing helpers shared by the collectors.
 
 use serde_json::Value;
+use std::sync::{Mutex, MutexGuard};
+
+/// Lock a mutex, recovering the inner state if a previous holder panicked rather than crashing the daemon.
+pub fn lock_or_recover<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| {
+        tracing::error!("mutex was poisoned; recovering inner state");
+        e.into_inner()
+    })
+}
 
 pub fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0

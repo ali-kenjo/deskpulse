@@ -5,6 +5,7 @@
 
 use crate::consts;
 use crate::engine::{ov_str, AudioOpts, Cmd, Shared, SubOpts, TOPICS};
+use crate::util::lock_or_recover;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -57,8 +58,17 @@ pub fn parse_opts(o: &HashMap<String, OwnedVariant>) -> Result<SubOpts, String> 
         stereo: get_bool(o, "audio_stereo").unwrap_or(false),
         fps: get_u32(o, "audio_fps").unwrap_or(60).clamp(10, 60),
         gain: get_f64(o, "audio_gain").unwrap_or(0.0).clamp(0.0, 8.0) as f32,
+        waveform: get_str(o, "audio_mode").as_deref() == Some("waveform"),
     });
-    Ok(SubOpts { topics, expanded, interval_ms: get_u32(o, "interval_ms").unwrap_or(1000).clamp(250, 60_000), audio })
+    Ok(SubOpts {
+        topics,
+        expanded,
+        interval_ms: get_u32(o, "interval_ms").unwrap_or(1000).clamp(250, 60_000),
+        audio,
+        want_procs: get_bool(o, "want_procs").unwrap_or(false),
+        want_latency: get_bool(o, "want_latency").unwrap_or(false),
+        want_gpu_details: get_bool(o, "want_gpu_details").unwrap_or(false),
+    })
 }
 
 #[interface(name = "io.github.ali_kenjo.Deskpulse1")]
@@ -70,12 +80,12 @@ impl Iface {
 
     /// Static hardware info; every value is a JSON string.
     async fn get_static_info(&self) -> HashMap<String, OwnedVariant> {
-        self.shared.static_info.lock().unwrap().iter().map(|(k, v)| (k.clone(), ov_str(v))).collect()
+        lock_or_recover(&self.shared.static_info).iter().map(|(k, v)| (k.clone(), ov_str(v))).collect()
     }
 
     /// For each feature: availability, the reason when missing and a hint. Values are JSON strings.
     async fn get_capabilities(&self) -> HashMap<String, OwnedVariant> {
-        let caps = self.shared.caps.lock().unwrap().clone();
+        let caps = lock_or_recover(&self.shared.caps).clone();
         let mut out = HashMap::new();
         for c in caps["capabilities"].as_array().into_iter().flatten() {
             if let Some(id) = c["id"].as_str() {
@@ -105,14 +115,11 @@ impl Iface {
     /// (timestamp in unix ms, value) pairs.
     async fn get_history(&self, metric: String, seconds: u32) -> Vec<(i64, f64)> {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-        self.shared.history.lock().unwrap().get(&metric, seconds.min(86_400), now)
+        lock_or_recover(&self.shared.history).get(&metric, seconds.min(86_400), now)
     }
 
     async fn list_audio_devices(&self) -> Vec<HashMap<String, OwnedVariant>> {
-        self.shared
-            .devices
-            .lock()
-            .unwrap()
+        lock_or_recover(&self.shared.devices)
             .iter()
             .map(|d| {
                 let mut m = HashMap::new();
@@ -131,8 +138,13 @@ impl Iface {
         if self.shared.mock {
             return Ok(());
         }
+        let target = if player.is_empty() {
+            lock_or_recover(&self.shared.media)["player"].as_str().unwrap_or("").to_string()
+        } else {
+            player
+        };
         let conn = self.conn.clone();
-        let call = self.rt.spawn(async move { tokio::time::timeout(std::time::Duration::from_secs(3), crate::media::control(&conn, &player, &action)).await });
+        let call = self.rt.spawn(async move { tokio::time::timeout(std::time::Duration::from_secs(3), crate::media::control(&conn, &target, &action)).await });
         match call.await {
             Ok(Ok(res)) => res.map_err(|e| fdo::Error::Failed(e.to_string())),
             Ok(Err(_)) => Err(fdo::Error::Failed("the media player did not answer".into())),
@@ -142,13 +154,21 @@ impl Iface {
 
     /// Current media state as JSON text.
     async fn get_media(&self) -> String {
-        self.shared.media.lock().unwrap().to_string()
+        lock_or_recover(&self.shared.media).to_string()
     }
 
     /// Data usage report as JSON text.
     async fn get_usage(&self) -> String {
-        let cfg = self.shared.config.lock().unwrap().clone();
-        match self.shared.usage.lock().unwrap().as_ref() {
+        if self.shared.mock {
+            return json!({
+                "available": true,
+                "today": { "rx": 1_540_000_000u64, "tx": 230_000_000u64, "interfaces": [{ "iface": "wlo1", "rx": 1_540_000_000u64, "tx": 230_000_000u64 }] },
+                "cycle": { "start": "2026-11-01", "rx": 51_800_000_000u64, "tx": 6_450_000_000u64, "interfaces": [{ "iface": "wlo1", "rx": 51_800_000_000u64, "tx": 6_450_000_000u64 }] },
+                "last30": [],
+            }).to_string();
+        }
+        let cfg = lock_or_recover(&self.shared.config).clone();
+        match lock_or_recover(&self.shared.usage).as_ref() {
             Some(u) => u.report(crate::collect::usage::local_today(), cfg.usage_cycle_day).to_string(),
             None => json!({ "available": false }).to_string(),
         }
@@ -165,7 +185,7 @@ impl Iface {
     /// Settings pushed by the extension (JSON). Unknown keys are ignored.
     async fn set_config(&self, json_text: String) -> fdo::Result<()> {
         let v: Value = serde_json::from_str(&json_text).map_err(|e| fdo::Error::InvalidArgs(e.to_string()))?;
-        self.shared.config.lock().unwrap().apply(&v);
+        lock_or_recover(&self.shared.config).apply(&v);
         let _ = self.tx.send(Cmd::ConfigChanged);
         Ok(())
     }

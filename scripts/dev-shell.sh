@@ -25,6 +25,13 @@ mkdir -p "$DEV/Desktop" && touch "$DEV/Desktop/example.txt" "$DEV/Desktop/notes.
 printf 'XDG_DESKTOP_DIR="%s/Desktop"\n' "$DEV" > "$DEV/config/user-dirs.dirs"
 export XDG_DATA_HOME=$DEV/data XDG_CONFIG_HOME=$DEV/config XDG_CACHE_HOME=$DEV/cache XDG_STATE_HOME=$DEV/state
 export GSETTINGS_BACKEND=keyfile
+# Strip Snap-injected GTK/GIO/GSettings overrides (e.g. from VS Code Snap terminals) that break host gnome-shell.
+if [ -n "${XDG_DATA_DIRS_VSCODE_SNAP_ORIG:-}" ]; then export XDG_DATA_DIRS="$XDG_DATA_DIRS_VSCODE_SNAP_ORIG"; fi
+for v in GSETTINGS_SCHEMA_DIR GIO_MODULE_DIR GDK_PIXBUF_MODULEDIR GDK_PIXBUF_MODULE_FILE GTK_EXE_PREFIX GTK_IM_MODULE_FILE GTK_PATH LOCPATH; do
+  case "${!v:-}" in
+    */snap/*) unset "$v" ;;
+  esac
+done
 export DESKPULSE_DEV=1
 export DESKPULSE_DEV_DIR=$DEV
 DAEMON=${DAEMON:-$ROOT/daemon/target/${PROFILE:-release}/deskpulsed}

@@ -3,6 +3,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 INNER=$(mktemp --suffix=.sh)
+trap 'rm -f "$INNER"' EXIT
 cat > "$INNER" <<'INNER_EOF'
 D="gdbus call --session --dest local.deskpulse.Devtools --object-path /local/deskpulse/Devtools --method local.deskpulse.Devtools"
 ev() { $D.Eval "$1" | sed "s/^('//; s/',)\$//"; }

@@ -16,6 +16,7 @@ use crate::net_fetch;
 use crate::nm;
 use crate::power::{self, PowerState};
 use crate::root::Root;
+use crate::util::lock_or_recover;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -49,6 +50,8 @@ pub struct AudioOpts {
     pub fps: u32,
     /// 0 = automatic
     pub gain: f32,
+    /// true = send zero-crossing-stabilized time-domain waveform instead of FFT spectrum bands
+    pub waveform: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -57,6 +60,10 @@ pub struct SubOpts {
     pub expanded: HashSet<String>,
     pub interval_ms: u32,
     pub audio: Option<AudioOpts>,
+    /// Opt-in lightweight extras for always-visible compact widget sections.
+    pub want_procs: bool,
+    pub want_latency: bool,
+    pub want_gpu_details: bool,
 }
 
 pub struct Sub {
@@ -142,6 +149,7 @@ struct Engine {
     net_busy: bool,
     last_net_details: Option<Instant>,
     latency: Value,
+    latency_busy: bool,
     last_latency: Option<Instant>,
     public_ip: Option<String>,
     ip_sig: String,
@@ -149,6 +157,7 @@ struct Engine {
     ip_cfg: (bool, String),
     ip_busy: bool,
     ip_retry: Option<Instant>,
+    last_show_serials: bool,
     audio: Option<capture::Handle>,
     audio_rx: UnboundedReceiver<capture::Event>,
     audio_tx: UnboundedSender<capture::Event>,
@@ -189,12 +198,14 @@ pub async fn run(args: EngineArgs) {
         net_busy: false,
         last_net_details: None,
         latency: Value::Null,
+        latency_busy: false,
         last_latency: None,
         public_ip: None,
         ip_sig: String::new(),
         ip_cfg: (false, crate::config::Config::default().public_ip_url),
         ip_busy: false,
         ip_retry: None,
+        last_show_serials: false,
         audio: None,
         audio_rx,
         audio_tx,
@@ -224,12 +235,12 @@ impl Engine {
             st.insert("ram_hardware".into(), hw.to_string());
         }
         st.insert("system".into(), json!({ "kernel": self.a.root.read_trim("/proc/sys/kernel/osrelease"), "api_version": consts::API_VERSION }).to_string());
-        *self.a.shared.static_info.lock().unwrap() = st;
+        *lock_or_recover(&self.a.shared.static_info) = st;
         self.refresh_caps();
     }
 
     fn load_memory_hardware(&self) -> Value {
-        let show = self.a.shared.config.lock().unwrap().show_serials;
+        let show = lock_or_recover(&self.a.shared.config).show_serials;
         if let Some(hw) = ram::read_hardware(&self.a.root) {
             return ram::hardware_json(&hw, show);
         }
@@ -251,12 +262,12 @@ impl Engine {
             upower: self.power.upower_ok || !self.power_known,
             power_profiles: self.power.profiles_ok || !self.power_known,
             pipewire: pw_sock && !self.audio_unavailable,
-            usage_db: self.a.shared.usage.lock().unwrap().is_some(),
+            usage_db: lock_or_recover(&self.a.shared.usage).is_some(),
             icmp_ok: caps::icmp_allowed(),
             rapl_readable: self.cpu.power_readable(),
             nvml_failed: self.gpus.nvml_unavailable(),
         };
-        *self.a.shared.caps.lock().unwrap() = caps::compute(&self.a.root, &inputs);
+        *lock_or_recover(&self.a.shared.caps) = caps::compute(&self.a.root, &inputs);
     }
 
     fn emitter(&self) -> Option<SignalEmitter<'static>> {
@@ -270,7 +281,7 @@ impl Engine {
     }
 
     fn topic_interval(&self, topic: &str) -> Option<Duration> {
-        let cfg = self.a.shared.config.lock().unwrap().clone();
+        let cfg = lock_or_recover(&self.a.shared.config).clone();
         self.subs
             .values()
             .filter(|s| s.opts.topics.contains(topic))
@@ -281,6 +292,18 @@ impl Engine {
 
     fn any_expanded(&self, topics: &[&str]) -> bool {
         self.subs.values().any(|s| topics.iter().any(|t| s.opts.expanded.contains(*t)))
+    }
+
+    fn wants_procs(&self) -> bool {
+        self.any_expanded(&["cpu", "ram"]) || self.subs.values().any(|s| s.opts.want_procs)
+    }
+
+    fn wants_latency(&self) -> bool {
+        self.any_expanded(&["net"]) || self.subs.values().any(|s| s.opts.want_latency)
+    }
+
+    fn wants_gpu_details(&self) -> bool {
+        self.any_expanded(&["gpu"]) || self.subs.values().any(|s| s.opts.want_gpu_details)
     }
 
     fn next_wait(&self) -> Option<Duration> {
@@ -299,7 +322,7 @@ impl Engine {
                 consider(due.saturating_duration_since(now));
             }
         }
-        if self.subs.values().any(|s| s.opts.topics.contains("media")) && self.a.shared.config.lock().unwrap().media_enabled {
+        if self.subs.values().any(|s| s.opts.topics.contains("media")) && lock_or_recover(&self.a.shared.config).media_enabled {
             let iv = Duration::from_millis(if self.on_battery() { 2000 } else { 1000 });
             let due = self.last_media.map_or(now, |l| l + iv);
             consider(due.saturating_duration_since(now));
@@ -335,7 +358,7 @@ impl Engine {
                 }
             }
         }
-        if let Some(u) = self.a.shared.usage.lock().unwrap().as_mut() {
+        if let Some(u) = lock_or_recover(&self.a.shared.usage).as_mut() {
             u.flush();
         }
     }
@@ -370,7 +393,7 @@ impl Engine {
                 self.after_unsub();
             }
             Cmd::ConfigChanged => {
-                let cfg = self.a.shared.config.lock().unwrap().clone();
+                let cfg = lock_or_recover(&self.a.shared.config).clone();
                 self.alerts.configure(&cfg.alerts);
                 let ip_cfg = (cfg.public_ip, cfg.public_ip_url.clone());
                 if ip_cfg != self.ip_cfg {
@@ -384,6 +407,13 @@ impl Engine {
                 if !cfg.public_ip {
                     self.public_ip = None;
                 }
+                if cfg.show_serials != self.last_show_serials {
+                    self.last_show_serials = cfg.show_serials;
+                    if self.mock.is_none() {
+                        let hw = self.load_memory_hardware();
+                        lock_or_recover(&self.a.shared.static_info).insert("ram_hardware".into(), hw.to_string());
+                    }
+                }
             }
             Cmd::Refresh(what) => match what.as_str() {
                 "public_ip" => self.ip_sig.clear(),
@@ -392,7 +422,7 @@ impl Engine {
                 _ => {}
             },
             Cmd::ResetUsage => {
-                if let Some(u) = self.a.shared.usage.lock().unwrap().as_mut() {
+                if let Some(u) = lock_or_recover(&self.a.shared.usage).as_mut() {
                     u.reset();
                 }
             }
@@ -402,10 +432,13 @@ impl Engine {
                     let _ = Iface::capabilities_changed(&em).await;
                 }
             }
-            Cmd::Latency(v) => self.latency = v,
+            Cmd::Latency(v) => {
+                self.latency_busy = false;
+                self.latency = v;
+            }
             Cmd::PublicIp(ip) => {
                 self.ip_busy = false;
-                if !self.a.shared.config.lock().unwrap().public_ip {
+                if !lock_or_recover(&self.a.shared.config).public_ip {
                     self.public_ip = None;
                 } else if ip.is_some() {
                     self.public_ip = ip;
@@ -424,8 +457,16 @@ impl Engine {
             }
             Cmd::NetDetails(iface, v) => {
                 self.net_busy = false;
+                let prev_avail = self.net_details["available"].as_bool().unwrap_or(true);
+                let new_avail = v["available"].as_bool().unwrap_or(true);
                 self.net_details = v;
                 self.net_details_iface = Some(iface);
+                if prev_avail != new_avail {
+                    self.refresh_caps();
+                    if let Some(em) = self.emitter() {
+                        let _ = Iface::capabilities_changed(&em).await;
+                    }
+                }
             }
             Cmd::Power(res) => {
                 self.power_busy = false;
@@ -450,10 +491,11 @@ impl Engine {
         self.update_audio();
         if self.subs.is_empty() {
             // Idle: release NVML, stop capture, flush usage and forget cadence state.
+            self.gpus.release_nvml();
             self.last.clear();
             self.last_procs = None;
             self.last_media = None;
-            if let Some(u) = self.a.shared.usage.lock().unwrap().as_mut() {
+            if let Some(u) = lock_or_recover(&self.a.shared.usage).as_mut() {
                 u.flush();
             }
         }
@@ -507,9 +549,11 @@ impl Engine {
         }
         if wanted.is_empty() {
             self.audio = None; // joins the PipeWire thread: nothing of ours stays connected
+            self.audio_retry = None;
             return;
         }
         if self.audio.is_none() {
+            self.audio_retry = None;
             self.audio = Some(capture::spawn(self.audio_tx.clone()));
         }
         if let Some(h) = &self.audio {
@@ -538,7 +582,18 @@ impl Engine {
                 self.dispatch_frame(&key, &frame, false).await
             }
             capture::Event::Active(key, false) => {
-                let zero = Frame { bands: [0.0; dsp::BANDS], left: Some([0.0; dsp::BANDS]), right: Some([0.0; dsp::BANDS]), levels: Default::default(), auto_gain: 1.0, silent: true };
+                let zero = Frame {
+                    bands: [0.0; dsp::BANDS],
+                    left: Some([0.0; dsp::BANDS]),
+                    right: Some([0.0; dsp::BANDS]),
+                    waveform: [0.0; dsp::WAVEFORM_LEN],
+                    waveform_left: Some([0.0; dsp::WAVEFORM_LEN]),
+                    waveform_right: Some([0.0; dsp::WAVEFORM_LEN]),
+                    levels: Default::default(),
+                    auto_gain: 1.0,
+                    wave_gain: 1.0,
+                    silent: true,
+                };
                 self.dispatch_frame(&key, &zero, true).await;
             }
             capture::Event::Active(_, true) => {}
@@ -546,7 +601,7 @@ impl Engine {
                 if self.audio_unavailable {
                     self.audio_is_back().await;
                 }
-                *self.a.shared.devices.lock().unwrap() = list;
+                *lock_or_recover(&self.a.shared.devices) = list;
                 if let Some(em) = self.emitter() {
                     let _ = Iface::audio_devices_changed(&em).await;
                 }
@@ -597,8 +652,22 @@ impl Engine {
                     }
                 s.last_audio = Some(now);
             }
-            let gain = if a.gain > 0.0 { a.gain } else { frame.auto_gain };
-            let (main, right) = if a.stereo {
+            let gain = if a.gain > 0.0 {
+                a.gain
+            } else if a.waveform {
+                frame.wave_gain
+            } else {
+                frame.auto_gain
+            };
+            let (main, right) = if a.waveform {
+                if a.stereo {
+                    let l = frame.waveform_left.as_ref().unwrap_or(&frame.waveform);
+                    let r = frame.waveform_right.as_ref().unwrap_or(&frame.waveform);
+                    (dsp::quantize_waveform(l, a.bands, gain), dsp::quantize_waveform(r, a.bands, gain))
+                } else {
+                    (dsp::quantize_waveform(&frame.waveform, a.bands, gain), Vec::new())
+                }
+            } else if a.stereo {
                 let l = frame.left.as_ref().unwrap_or(&frame.bands);
                 let r = frame.right.as_ref().unwrap_or(&frame.bands);
                 (dsp::resample(l, a.bands, a.fmin, a.fmax, gain), dsp::resample(r, a.bands, a.fmin, a.fmax, gain))
@@ -606,7 +675,8 @@ impl Engine {
                 (dsp::resample(&frame.bands, a.bands, a.fmin, a.fmax, gain), Vec::new())
             };
             let lv = &frame.levels;
-            let g = |v: f32| ov_f64(((v * gain).clamp(0.0, 1.0)) as f64);
+            let spec_gain = if a.gain > 0.0 { a.gain } else { frame.auto_gain };
+            let g = |v: f32| ov_f64(((v * spec_gain).clamp(0.0, 1.0)) as f64);
             let mut levels: HashMap<String, OwnedVariant> = HashMap::new();
             levels.insert("bass".into(), g(lv.bass));
             levels.insert("lowMid".into(), g(lv.low_mid));
@@ -617,6 +687,7 @@ impl Engine {
             levels.insert("beat".into(), ov_f64(lv.beat as f64));
             levels.insert("silent".into(), ov_f64(if frame.silent { 1.0 } else { 0.0 }));
             levels.insert("idle".into(), ov_f64(if idle { 1.0 } else { 0.0 }));
+            levels.insert("mode".into(), ov_f64(if a.waveform { 1.0 } else { 0.0 }));
             out.push((s.id.clone(), main, right, levels));
         }
         for (id, b, r, l) in out {
@@ -630,7 +701,10 @@ impl Engine {
         tracing::debug!("tick");
         let now = Instant::now();
         let mut snap: HashMap<String, OwnedVariant> = HashMap::new();
-        let mut inputs = alerts::Inputs::default();
+        let mut inputs = alerts::Inputs {
+            sampled: alerts::SampledTopics { cpu: false, ram: false, gpu: false, net: false },
+            ..Default::default()
+        };
         let mut vals: HashMap<&str, Value> = HashMap::new();
 
         if self.last_power.is_none_or(|l| l.elapsed() > Duration::from_secs(5)) {
@@ -646,6 +720,7 @@ impl Engine {
 
         let t_cpu = Instant::now();
         if due(self, "cpu") {
+            inputs.sampled.cpu = true;
             let expanded = self.any_expanded(&["cpu"]);
             let v = match &self.mock {
                 Some(m) => m.cpu(expanded),
@@ -659,6 +734,7 @@ impl Engine {
         }
         let t_ram = Instant::now();
         if due(self, "ram") {
+            inputs.sampled.ram = true;
             let v = match &self.mock {
                 Some(m) => m.ram(),
                 None => ram::sample(&self.a.root, self.any_expanded(&["ram"])),
@@ -670,10 +746,12 @@ impl Engine {
         }
         let t_gpu = Instant::now();
         if due(self, "gpu") {
+            inputs.sampled.gpu = true;
             let procs = self.any_expanded(&["gpu"]);
+            let details = self.wants_gpu_details();
             let v = match &self.mock {
                 Some(m) => m.gpu(procs),
-                None => self.gpus.sample(procs),
+                None => self.gpus.sample_with(procs, details),
             };
             // Highest temperature among awake GPUs.
             let mut tmax: Option<f64> = None;
@@ -691,7 +769,7 @@ impl Engine {
                 let s = self.gpus.static_info().to_string();
                 if s != self.last_static_gpu {
                     self.last_static_gpu = s.clone();
-                    self.a.shared.static_info.lock().unwrap().insert("gpu".into(), s);
+                    lock_or_recover(&self.a.shared.static_info).insert("gpu".into(), s);
                 }
             }
             vals.insert("gpu", v);
@@ -699,7 +777,8 @@ impl Engine {
         }
         let t_net = Instant::now();
         if due(self, "net") {
-            let cfg = self.a.shared.config.lock().unwrap().clone();
+            inputs.sampled.net = true;
+            let cfg = lock_or_recover(&self.a.shared.config).clone();
             let mut v = match &self.mock {
                 Some(m) => m.net(),
                 None => self.net.sample(&cfg.net_iface),
@@ -721,8 +800,9 @@ impl Engine {
             "tick cost"
         );
 
-        // Process lists only while an expanded view needs them (every ≥ 2 s).
-        if self.any_expanded(&["cpu", "ram"]) && self.last_procs.is_none_or(|l| l.elapsed() >= Duration::from_millis(2000)) {
+        // Process lists while expanded (≥ 2 s) or when an always-visible widget section opted in (≥ 3 s).
+        let proc_gap = if self.any_expanded(&["cpu", "ram"]) { Duration::from_millis(2000) } else { Duration::from_millis(3000) };
+        if self.wants_procs() && self.last_procs.is_none_or(|l| l.elapsed() >= proc_gap) {
             let p = match &self.mock {
                 Some(m) => m.procs(),
                 None => self.procs.sample(5),
@@ -762,7 +842,7 @@ impl Engine {
 
         if self.last_flush.elapsed() > Duration::from_secs(20) {
             self.last_flush = Instant::now();
-            if let Some(u) = self.a.shared.usage.lock().unwrap().as_mut() {
+            if let Some(u) = lock_or_recover(&self.a.shared.usage).as_mut() {
                 u.flush();
             }
         }
@@ -774,7 +854,7 @@ impl Engine {
         }
         let today = usage::local_today();
         let counters = self.net.counters();
-        if let Some(u) = self.a.shared.usage.lock().unwrap().as_mut() {
+        if let Some(u) = lock_or_recover(&self.a.shared.usage).as_mut() {
             for (name, c) in counters {
                 u.record(&name, c.rx, c.tx, today);
             }
@@ -784,6 +864,7 @@ impl Engine {
     fn refresh_net_extras(&mut self, v: &mut Value, cfg: &Config) {
         let primary = v["primary"].as_str().map(String::from);
         let expanded = self.any_expanded(&["net"]);
+        let want_latency = self.wants_latency();
         // NetworkManager is asked in the background; the answer arrives as `Cmd::NetDetails`.
         if let (Some(p), Some(sys)) = (&primary, self.a.system.clone())
             && !self.net_busy
@@ -817,8 +898,10 @@ impl Engine {
         v["details"] = details;
 
         // Latency probes run on a blocking thread; the result arrives as a command.
-        if expanded && self.last_latency.is_none_or(|l| l.elapsed() > Duration::from_secs(5)) {
+        let latency_gap = if expanded { Duration::from_secs(5) } else { Duration::from_secs(10) };
+        if want_latency && !self.latency_busy && self.last_latency.is_none_or(|l| l.elapsed() > latency_gap) {
             self.last_latency = Some(Instant::now());
+            self.latency_busy = true;
             let gw = v["gateway"].as_str().map(String::from);
             let host = cfg.ping_host.clone();
             let tx = self.a.cmd_tx.clone();
@@ -852,7 +935,7 @@ impl Engine {
     }
 
     async fn tick_media(&mut self) {
-        let enabled = self.a.shared.config.lock().unwrap().media_enabled;
+        let enabled = lock_or_recover(&self.a.shared.config).media_enabled;
         if !enabled || !self.subs.values().any(|s| s.opts.topics.contains("media")) {
             return;
         }
@@ -872,7 +955,7 @@ impl Engine {
             return;
         }
         self.media_busy = true;
-        let fetch = self.a.shared.config.lock().unwrap().fetch_remote_art;
+        let fetch = lock_or_recover(&self.a.shared.config).fetch_remote_art;
         let (media, conn, tx) = (self.media.clone(), self.a.conn.clone(), self.a.cmd_tx.clone());
         tokio::spawn(async move {
             let res = tokio::time::timeout(BUS_WAIT * 2, async { media.lock().await.poll(&conn, fetch).await }).await.ok();
@@ -881,7 +964,7 @@ impl Engine {
     }
 
     async fn apply_media(&mut self, state: Value, changed: bool) {
-        *self.a.shared.media.lock().unwrap() = state.clone();
+        *lock_or_recover(&self.a.shared.media) = state.clone();
         if changed
             && let Some(em) = self.emitter() {
                 let mut m: HashMap<String, OwnedVariant> = HashMap::new();
@@ -891,11 +974,11 @@ impl Engine {
     }
 
     fn last_media_changed_mock(&self) -> bool {
-        self.a.shared.media.lock().unwrap().is_null()
+        lock_or_recover(&self.a.shared.media).is_null()
     }
 
     fn record_history(&mut self, vals: &HashMap<&str, Value>, ts: i64) {
-        let mut h = self.a.shared.history.lock().unwrap();
+        let mut h = lock_or_recover(&self.a.shared.history);
         if let Some(c) = vals.get("cpu") {
             for (k, name) in [("usage", "cpu.usage"), ("temp_package", "cpu.temp"), ("avg_mhz", "cpu.freq"), ("power_w", "cpu.power")] {
                 if let Some(x) = c[k].as_f64() {

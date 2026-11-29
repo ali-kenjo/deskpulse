@@ -1,6 +1,5 @@
 //! Latency probes: unprivileged ICMP (ping socket) with TCP-connect fallback.
 
-use std::io::Read;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
@@ -61,17 +60,14 @@ pub fn icmp_rtt_ms(ip: std::net::Ipv4Addr, timeout: Duration) -> Option<f64> {
 
 pub fn tcp_rtt_ms(addr: SocketAddr, timeout: Duration) -> Option<f64> {
     let t0 = Instant::now();
-    let mut s = TcpStream::connect_timeout(&addr, timeout).ok()?;
-    let ms = t0.elapsed().as_secs_f64() * 1000.0;
-    let _ = s.set_read_timeout(Some(Duration::from_millis(1)));
-    let mut b = [0u8; 1];
-    let _ = s.read(&mut b);
-    Some(ms)
+    let _s = TcpStream::connect_timeout(&addr, timeout).ok()?;
+    Some(t0.elapsed().as_secs_f64() * 1000.0)
 }
 
-/// Measure one host: ICMP when allowed, otherwise TCP connect to 443/80/53.
-/// Returns (milliseconds, method).
+/// Measure one host: ICMPv4 when allowed, otherwise TCP connect (IPv4 or IPv6) to 443/80/53.
+/// Returns (milliseconds, method). Bounded by an overall time budget so unreachable multi-IP hosts never pile up threads.
 pub fn probe(host: &str, timeout: Duration) -> Option<(f64, &'static str)> {
+    let deadline = Instant::now() + timeout.saturating_mul(3);
     let addrs: Vec<SocketAddr> = (host, 443).to_socket_addrs().ok()?.collect();
     let v4 = addrs.iter().find_map(|a| match a.ip() {
         std::net::IpAddr::V4(v) => Some(v),
@@ -81,10 +77,25 @@ pub fn probe(host: &str, timeout: Duration) -> Option<(f64, &'static str)> {
         && let Some(ms) = icmp_rtt_ms(ip, timeout) {
             return Some((ms, "icmp"));
         }
+    // Try at most one IPv4 and one IPv6 address within the overall deadline.
+    let mut targets: Vec<std::net::IpAddr> = Vec::with_capacity(2);
+    if let Some(ip) = v4 {
+        targets.push(std::net::IpAddr::V4(ip));
+    }
+    if let Some(ip6) = addrs.iter().find_map(|a| match a.ip() {
+        std::net::IpAddr::V6(v) => Some(v),
+        _ => None,
+    }) {
+        targets.push(std::net::IpAddr::V6(ip6));
+    }
     for port in [443u16, 80, 53] {
-        for a in addrs.iter().filter(|a| a.is_ipv4()) {
-            let sa = SocketAddr::new(a.ip(), port);
-            if let Some(ms) = tcp_rtt_ms(sa, timeout) {
+        for ip in &targets {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                return None;
+            }
+            let sa = SocketAddr::new(*ip, port);
+            if let Some(ms) = tcp_rtt_ms(sa, timeout.min(rem)) {
                 return Some((ms, "tcp"));
             }
         }

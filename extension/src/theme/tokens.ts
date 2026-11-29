@@ -15,13 +15,36 @@ export const TRANSITION_MS = 200;
 
 /** Default card sizes in logical pixels (before the global scale). */
 export const SIZE_PRESETS: Record<string, Record<string, {w: number; h: number}>> = {
-    cpu: {S: {w: 200, h: 120}, M: {w: 264, h: 168}, L: {w: 344, h: 232}},
-    ram: {S: {w: 200, h: 120}, M: {w: 264, h: 168}, L: {w: 344, h: 232}},
-    gpu: {S: {w: 200, h: 120}, M: {w: 264, h: 184}, L: {w: 344, h: 248}},
-    clock: {S: {w: 200, h: 96}, M: {w: 264, h: 136}, L: {w: 344, h: 184}},
-    visualizer: {S: {w: 200, h: 96}, M: {w: 328, h: 144}, L: {w: 360, h: 360}, W: {w: 560, h: 160}},
-    network: {S: {w: 200, h: 120}, M: {w: 264, h: 168}, L: {w: 344, h: 232}},
+    cpu: {S: {w: 216, h: 128}, M: {w: 288, h: 244}, L: {w: 368, h: 320}},
+    ram: {S: {w: 216, h: 128}, M: {w: 288, h: 208}, L: {w: 368, h: 304}},
+    gpu: {S: {w: 216, h: 128}, M: {w: 288, h: 216}, L: {w: 368, h: 304}},
+    clock: {S: {w: 216, h: 96}, M: {w: 288, h: 208}, L: {w: 368, h: 288}},
+    visualizer: {S: {w: 208, h: 96}, M: {w: 328, h: 144}, L: {w: 360, h: 360}, W: {w: 560, h: 160}},
+    network: {S: {w: 216, h: 128}, M: {w: 288, h: 216}, L: {w: 368, h: 296}},
 };
+
+/** Pure calculation for card background, blur, border and shadow visibility. */
+export interface SurfaceParams {
+    tintAlpha: number;
+    blurAlpha: number;
+    useBlur: boolean;
+    borderAlpha: number;
+    shadowAlpha: number;
+    floatingText: boolean;
+}
+
+export function computeSurfaceParams(frosted: boolean, dark: boolean, bgOpacityPct: number, blurPct: number, showBorder: boolean): SurfaceParams {
+    const tintAlpha = Math.min(1, Math.max(0, bgOpacityPct / 100));
+    const blurFrac = frosted ? Math.min(1, Math.max(0, blurPct / 100)) : 0;
+    const useBlur = frosted && blurFrac > 0.01;
+    // Smooth alpha for the blurred PNG so low blur gently frosts the live wallpaper instead of forming an opaque slab.
+    const blurAlpha = useBlur ? Math.min(1, Math.max(tintAlpha, Math.pow(blurFrac, 0.72) * 0.92)) : tintAlpha;
+    const vis = Math.max(tintAlpha, blurFrac * 0.55);
+    const borderAlpha = showBorder && vis > 0.02 ? (dark ? 0.18 : 0.65) * Math.min(1, 0.25 + vis * 0.95) : 0;
+    const shadowAlpha = showBorder && vis > 0.02 ? (dark ? 0.3 : 0.16) * Math.min(1, vis * 1.15) : 0;
+    const floatingText = tintAlpha < 0.24 && blurFrac < 0.3;
+    return {tintAlpha, blurAlpha, useBlur, borderAlpha, shadowAlpha, floatingText};
+}
 
 export const EXPANDED_SIZE: Record<string, {w: number; h: number}> = {
     cpu: {w: 440, h: 560},
@@ -70,7 +93,7 @@ export function rotateHue(c: Color, deg: number): Color {
         else h = (c.r - c.g) / d + 4;
         h *= 60;
     }
-    return hsl((h + deg + 360) % 360, s, l, c.a);
+    return hsl((((h + deg) % 360) + 360) % 360, s, l, c.a);
 }
 
 export function hsl(h: number, s: number, l: number, a = 1): Color {

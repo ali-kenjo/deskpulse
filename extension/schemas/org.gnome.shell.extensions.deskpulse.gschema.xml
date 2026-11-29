@@ -37,13 +37,17 @@
     </key>
     <key name="blur-strength" type="i">
       <range min="0" max="100"/>
-      <default>60</default>
+      <default>45</default>
       <summary>Blur strength of the Frosted Glass theme</summary>
     </key>
     <key name="card-opacity" type="i">
-      <range min="10" max="95"/>
-      <default>38</default>
-      <summary>Frosted Glass card tint opacity in percent</summary>
+      <range min="0" max="100"/>
+      <default>18</default>
+      <summary>Background opacity in percent (0 = completely clear)</summary>
+    </key>
+    <key name="card-border" type="b">
+      <default>true</default>
+      <summary>Show card border and subtle shadow</summary>
     </key>
     <key name="temperature-unit" type="s">
       <choices><choice value="c"/><choice value="f"/></choices>
@@ -85,7 +89,7 @@
       <summary>Snap grid size in pixels</summary>
     </key>
     <key name="click-action" enum="org.gnome.shell.extensions.deskpulse.clickaction">
-      <default>'expand'</default>
+      <default>'none'</default>
       <summary>What a click does while locked</summary>
     </key>
     <key name="layout-json" type="s">
@@ -103,7 +107,7 @@
 
     <!-- Audio -->
     <key name="audio-default-style" type="s">
-      <choices><choice value="pillars"/><choice value="silk"/><choice value="halo"/><choice value="aurora"/></choices>
+      <choices><choice value="pillars"/><choice value="silk"/><choice value="halo"/><choice value="aurora"/><choice value="oscilloscope"/><choice value="soundwave"/></choices>
       <default>'pillars'</default>
       <summary>Default visualizer design for new widgets</summary>
     </key>

@@ -127,7 +127,12 @@ impl Media {
         let pos = state["position_us"].as_i64();
         let mut changed = match &self.last_state {
             None => true,
-            Some(l) => ["present", "player", "status", "title", "artist", "album", "art_path", "length_us"].iter().any(|k| l[*k] != state[*k]),
+            Some(l) => [
+                "present", "player", "identity", "status", "title", "artist", "album", "art_path", "length_us",
+                "can_next", "can_prev", "can_play_pause",
+            ]
+            .iter()
+            .any(|k| l[*k] != state[*k]),
         };
         if let (Some(p), Some((lp, t))) = (pos, self.last_position) {
             let playing = state["status"] == "Playing";

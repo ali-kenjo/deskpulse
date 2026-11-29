@@ -18,6 +18,8 @@ export interface AudioSpec {
     fps: number;
     /** 0 = automatic sensitivity */
     gain: number;
+    /** 'spectrum' (default FFT bands) or 'waveform' (zero-crossing-stabilized PCM samples). */
+    mode?: 'spectrum' | 'waveform';
 }
 
 export interface SubSpec {
@@ -25,6 +27,9 @@ export interface SubSpec {
     expanded?: string[];
     intervalMs?: number;
     audio?: AudioSpec | null;
+    wantProcs?: boolean;
+    wantLatency?: boolean;
+    wantGpuDetails?: boolean;
 }
 
 export interface Levels {
@@ -37,6 +42,8 @@ export interface Levels {
     beat: number;
     silent: number;
     idle: number;
+    /** 0 = spectrum, 1 = waveform */
+    mode?: number;
 }
 
 export interface SpectrumFrame {
@@ -75,6 +82,9 @@ function specToDict(spec: SubSpec): Record<string, GLib.Variant> {
         expanded: GLib.Variant.new_strv(spec.expanded ?? []),
         interval_ms: GLib.Variant.new_uint32(spec.intervalMs ?? 1000),
     };
+    if (spec.wantProcs) o['want_procs'] = GLib.Variant.new_boolean(true);
+    if (spec.wantLatency) o['want_latency'] = GLib.Variant.new_boolean(true);
+    if (spec.wantGpuDetails) o['want_gpu_details'] = GLib.Variant.new_boolean(true);
     if (spec.audio) {
         const a = spec.audio;
         o['audio_source'] = GLib.Variant.new_string(a.source);
@@ -84,6 +94,7 @@ function specToDict(spec: SubSpec): Record<string, GLib.Variant> {
         o['audio_stereo'] = GLib.Variant.new_boolean(a.stereo);
         o['audio_fps'] = GLib.Variant.new_uint32(a.fps);
         o['audio_gain'] = GLib.Variant.new_double(a.gain);
+        if (a.mode) o['audio_mode'] = GLib.Variant.new_string(a.mode);
     }
     return o;
 }
@@ -184,12 +195,12 @@ export class DaemonClient {
 
     // ---------------------------------------------------------------- calls
 
-    private _call(method: string, params: GLib.Variant | null, replyType: string | null): Promise<GLib.Variant> {
+    private _call(method: string, params: GLib.Variant | null, replyType: string | null, timeoutMs = 8000): Promise<GLib.Variant> {
         return new Promise((resolve, reject) => {
             this._conn.call(
                 BUS_NAME, OBJECT_PATH, INTERFACE_NAME, method, params,
                 replyType ? new GLib.VariantType(replyType) : null,
-                Gio.DBusCallFlags.NONE, 8000, this._cancel,
+                Gio.DBusCallFlags.NONE, timeoutMs, this._cancel,
                 (_c, res) => {
                     try {
                         resolve(this._conn.call_finish(res));
@@ -274,7 +285,8 @@ export class DaemonClient {
     }
 
     async runPrivilegedSetup(action: string): Promise<Json> {
-        const r = await this._call('RunPrivilegedSetup', new GLib.Variant('(s)', [action]), '(s)');
+        // pkexec waits for the user to enter their password: allow 2 minutes instead of the default 8 s.
+        const r = await this._call('RunPrivilegedSetup', new GLib.Variant('(s)', [action]), '(s)', 120_000);
         try {
             return JSON.parse(r.get_child_value(0).get_string()[0]) as Json;
         } catch {

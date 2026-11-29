@@ -111,6 +111,7 @@ struct StreamData {
     rate: f32,
     channels: usize,
     analyzer: Option<Analyzer>,
+    samples_buf: Vec<f32>,
     stereo: Rc<Cell<bool>>,
     last_emit: Instant,
     silent_since: Rc<Cell<Option<Instant>>>,
@@ -132,6 +133,8 @@ struct Active {
     started: Instant,
     probe: bool,
     monitor: bool,
+    /// Sink name this stream was attached to when `key == "default"` (for instant switch on default-sink change).
+    bound_sink: Option<String>,
     idle_since: Cell<Option<Instant>>,
 }
 
@@ -345,6 +348,13 @@ fn reconcile(
             None => to_stop.push(key.clone()),
             Some(d) => {
                 a.stereo.set(d.stereo);
+                // If the user switched default output (e.g. speakers → headphones), reconnect immediately.
+                if key == "default" && snapshot.0.is_some() && a.bound_sink != snapshot.0 {
+                    tracing::debug!("capture default: default sink changed, reconnecting");
+                    to_stop.push(key.clone());
+                    cooldown.borrow_mut().remove(key);
+                    continue;
+                }
                 // A stream that PipeWire reports as failed, or that stopped delivering buffers although it
                 // should be receiving them (its sink moved, a Bluetooth device dropped out and came back),
                 // is dropped and started again like one whose sink vanished. Nothing waits for it forever.
@@ -430,7 +440,8 @@ fn reconcile(
             }
         }
         let probe = cooldown.borrow().contains_key(&d.key);
-        match start_stream(core, d, monitor, target.as_deref(), probe, events) {
+        let bound_sink = if d.key == "default" { snapshot.0.clone() } else { None };
+        match start_stream(core, d, monitor, target.as_deref(), probe, bound_sink, events) {
             Ok(a) => {
                 active.borrow_mut().insert(d.key.clone(), a);
                 let _ = events.send(Event::Active(d.key.clone(), true));
@@ -446,12 +457,12 @@ fn start_stream(
     monitor: bool,
     target: Option<&str>,
     probe: bool,
+    bound_sink: Option<String>,
     events: &UnboundedSender<Event>,
 ) -> Result<Active, pw::Error> {
     let mut props = properties! {
         *pw::keys::MEDIA_TYPE => "Audio",
         *pw::keys::MEDIA_CATEGORY => "Capture",
-        *pw::keys::MEDIA_CLASS => "Stream/Input/Audio/Internal",
         *pw::keys::MEDIA_ROLE => "Music",
         *pw::keys::APP_NAME => "Deskpulse",
         *pw::keys::NODE_NAME => "deskpulse-visualizer",
@@ -461,7 +472,12 @@ fn start_stream(
         *pw::keys::NODE_LATENCY => "512/48000",
     };
     if monitor {
+        // Hide output-monitor streams from GNOME's microphone privacy indicator.
+        props.insert(*pw::keys::MEDIA_CLASS, "Stream/Input/Audio/Internal");
         props.insert(*pw::keys::STREAM_CAPTURE_SINK, "true");
+    } else {
+        // Real microphone inputs keep the standard class so GNOME shows the mic privacy indicator.
+        props.insert(*pw::keys::MEDIA_CLASS, "Stream/Input/Audio");
     }
     if let Some(t) = target {
         props.insert("target.object", t);
@@ -478,6 +494,7 @@ fn start_stream(
         rate: 48000.0,
         channels: 2,
         analyzer: None,
+        samples_buf: Vec::with_capacity(2048),
         stereo: stereo.clone(),
         last_emit: Instant::now() - Duration::from_secs(1),
         silent_since: silent_since.clone(),
@@ -505,7 +522,10 @@ fn start_stream(
             }
             let mut info = spa::param::audio::AudioInfoRaw::default();
             if info.parse(param).is_ok() {
-                d.rate = info.rate() as f32;
+                let rate = info.rate();
+                if rate > 0 {
+                    d.rate = rate as f32;
+                }
                 d.channels = (info.channels() as usize).max(1);
                 d.analyzer = Some(Analyzer::new(d.rate));
             }
@@ -515,15 +535,20 @@ fn start_stream(
             let Some(mut buffer) = stream.dequeue_buffer() else { return };
             let datas = buffer.datas_mut();
             let Some(data) = datas.first_mut() else { return };
-            let size = data.chunk().size() as usize;
+            let chunk = data.chunk();
+            let offset = chunk.offset() as usize;
+            let size = chunk.size() as usize;
             let Some(bytes) = data.data() else { return };
-            let n = (size / 4).min(bytes.len() / 4);
+            let start = offset.min(bytes.len());
+            let slice = &bytes[start..];
+            let n = (size / 4).min(slice.len() / 4);
             if n == 0 {
                 return;
             }
-            let samples: Vec<f32> = bytes[..n * 4].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+            d.samples_buf.clear();
+            d.samples_buf.extend(slice[..n * 4].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])));
             let Some(an) = d.analyzer.as_mut() else { return };
-            an.push(&samples, d.channels);
+            an.push(&d.samples_buf, d.channels);
             let now = Instant::now();
             let dt = now.duration_since(d.last_emit).as_secs_f32();
             if dt < 0.0155 {
@@ -561,5 +586,5 @@ fn start_stream(
         pw::stream::StreamFlags::AUTOCONNECT | pw::stream::StreamFlags::MAP_BUFFERS,
         &mut params,
     )?;
-    Ok(Active { stream, _listener: listener, stereo, silent_since, sounded, last_buffer, dead, started: Instant::now(), probe, monitor, idle_since: Cell::new(None) })
+    Ok(Active { stream, _listener: listener, stereo, silent_since, sounded, last_buffer, dead, started: Instant::now(), probe, monitor, bound_sink, idle_since: Cell::new(None) })
 }

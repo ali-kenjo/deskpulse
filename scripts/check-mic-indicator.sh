@@ -5,11 +5,13 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 INNER=$(mktemp --suffix=.sh)
+trap 'rm -f "$INNER"' EXIT
 cat > "$INNER" <<'INNER_EOF'
 D="gdbus call --session --dest local.deskpulse.Devtools --object-path /local/deskpulse/Devtools --method local.deskpulse.Devtools"
 ( echo "create-node adapter { factory.name=support.null-audio-sink node.name=deskpulse-test media.class=Audio/Sink object.linger=false audio.position=[FL FR] node.description=Deskpulse-test }"; sleep 40 ) | pw-cli >/dev/null 2>&1 &
 sleep 1
 TONE=$(mktemp --suffix=.wav)
+trap 'rm -f "$TONE"' EXIT
 python3 - "$TONE" <<PY
 import sys, wave, struct, math
 w = wave.open(sys.argv[1], "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)

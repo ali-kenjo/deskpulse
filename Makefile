@@ -12,13 +12,14 @@ DEB_DIR     := dist/deb-root
 DEB_FILE    := dist/deskpulse_$(VERSION)_amd64.deb
 EXT_DEB     := $(DEB_DIR)$(PREFIX)/share/gnome-shell/extensions/$(UUID)
 
-.PHONY: help build daemon extension test daemon-test shell-test lint install-user uninstall-user deb dev-shell screenshots pot locale clean
+.PHONY: help build daemon extension test daemon-test shell-test lint check-versions install-user uninstall-user deb dev-shell screenshots pot locale clean
 
 help:
 	@echo "build          build the daemon (release) and the extension"
-	@echo "test           Rust tests, daemon integration tests, extension type check"
+	@echo "test           Rust tests, daemon integration tests, extension type check & unit tests"
 	@echo "shell-test     real-click regression test in a headless nested GNOME Shell (needs gnome-shell)"
-	@echo "lint           clippy, tsc and eslint (no warnings allowed)"
+	@echo "lint           version check, clippy, tsc, eslint and shellcheck (no warnings allowed)"
+	@echo "check-versions verify Cargo.toml, package.json and metadata.json versions match"
 	@echo "install-user   development install into ~/.local (daemon, extension, D-Bus and systemd files)"
 	@echo "uninstall-user remove the development install"
 	@echo "deb            build $(DEB_FILE)"
@@ -29,30 +30,39 @@ help:
 build: daemon extension
 
 daemon:
-	cd daemon && cargo build --release
+	cd daemon && cargo build --release --locked
 
 extension: extension/node_modules
 	cd extension && npx tsc
 	glib-compile-schemas --strict extension/schemas
 
-extension/node_modules: extension/package.json
-	cd extension && npm install --no-audit --no-fund
+extension/node_modules: extension/package.json extension/package-lock.json
+	cd extension && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 	@touch $@
 
 test: daemon-test extension
 	cd extension && npx tsc --noEmit
+	node --test extension/tests/unit.mjs
 
 daemon-test:
-	cd daemon && cargo test
+	cd daemon && cargo test --locked
 	# The integration tests need a private session bus.
-	cd daemon && dbus-run-session --config-file=tests/dbus/session.conf -- env DESKPULSE_PRIVATE_BUS=1 cargo test --test api -- --test-threads=1
+	cd daemon && dbus-run-session --config-file=tests/dbus/session.conf -- env DESKPULSE_PRIVATE_BUS=1 cargo test --locked --test api -- --test-threads=1
 
 shell-test: build
 	scripts/test-shell.sh
 
-lint: extension
-	cd daemon && cargo clippy --all-targets -- -D warnings
+check-versions:
+	@node -e 'const fs = require("fs"); const cargo = fs.readFileSync("daemon/Cargo.toml", "utf8").match(/^version\s*=\s*"([^"]+)"/m)?.[1]; const pkg = JSON.parse(fs.readFileSync("extension/package.json", "utf8")).version; const meta = JSON.parse(fs.readFileSync("extension/metadata.json", "utf8"))["version-name"]; if (!cargo || cargo !== pkg || cargo !== meta) { console.error("Version mismatch:", {cargo, pkg, meta}); process.exit(1); } console.log("Versions aligned:", cargo);'
+
+lint: check-versions extension
+	cd daemon && cargo clippy --locked --all-targets -- -D warnings
 	cd extension && npx tsc --noEmit && npx eslint src --max-warnings 0
+	@if command -v shellcheck >/dev/null 2>&1; then \
+	  shellcheck packaging/deskpulse-helper packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm; \
+	else \
+	  echo "shellcheck not installed locally; skipping shell lint (enforced in CI)"; \
+	fi
 
 # ------------------------------------------------------------------ development install
 
@@ -123,7 +133,7 @@ deb: build locale
 	sed 's|@VERSION@|$(VERSION)|' packaging/debian/changelog.in | gzip -9n > $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/changelog.gz && chmod 644 $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/changelog.gz
 	install -Dm644 CHANGELOG.md $(DEB_DIR)$(PREFIX)/share/doc/deskpulse/CHANGELOG.md
 	find $(DEB_DIR) -type d -exec chmod 755 {} + && find $(DEB_DIR)/usr -type f -exec chmod go-w {} +
-	sed -e 's|@VERSION@|$(VERSION)|' -e "s|@SIZE@|$$(du -sk $(DEB_DIR) | cut -f1)|" packaging/debian/control.in > $(DEB_DIR)/DEBIAN/control
+	sed -e 's|@VERSION@|$(VERSION)|' -e "s|@SIZE@|$$(du -sk $(DEB_DIR)/usr | cut -f1)|" packaging/debian/control.in > $(DEB_DIR)/DEBIAN/control
 	install -m755 packaging/debian/postinst packaging/debian/postrm packaging/debian/prerm $(DEB_DIR)/DEBIAN/
 	cd $(DEB_DIR) && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums
 	dpkg-deb --root-owner-group --build $(DEB_DIR) $(DEB_FILE)

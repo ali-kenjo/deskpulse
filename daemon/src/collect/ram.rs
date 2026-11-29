@@ -116,6 +116,9 @@ pub fn parse_udev_dmi(text: &str) -> MemoryHardware {
             }
             break;
         };
+        if size == 0 {
+            continue;
+        }
         let s = |f: &str| props.get(&key(f)).cloned().unwrap_or_default();
         hw.modules.push(Module {
             locator: s("LOCATOR"),
@@ -191,7 +194,7 @@ pub fn parse_dmidecode(text: &str) -> MemoryHardware {
                 part_number: get("Part Number").trim().to_string(),
                 serial: get("Serial Number"),
                 rank: get("Rank").parse().ok(),
-                voltage_v: get("Configured Voltage").split_whitespace().next().and_then(|x| x.parse().ok()),
+                voltage_v: get("Configured Voltage").split_whitespace().next().and_then(normalize_voltage),
                 data_width: get("Data Width").split_whitespace().next().and_then(|x| x.parse().ok()),
             });
         }

@@ -174,7 +174,6 @@ export class LayoutManager implements WidgetContext {
         }
         this.replaceAll(recs);
         this.prefs.onChanged(['layout-json'], () => this.onExternalLayout());
-        this.prefs.onChanged(['scale'], () => this.reapplyAll());
     }
 
     private adapt(template: WidgetRecord[]): WidgetRecord[] {
@@ -207,6 +206,7 @@ export class LayoutManager implements WidgetContext {
                 this.addWidget(r);
                 if (wasExp) this.widgets.get(r.id)?.setExpanded(true);
             } else {
+                w.record.monitor = r.monitor;
                 w.record.x = r.x;
                 w.record.y = r.y;
                 w.applyGeometry();
@@ -272,35 +272,33 @@ export class LayoutManager implements WidgetContext {
         const mon = this.primary();
         if (!mon) return [];
         const s = this.prefs.scale;
-        const order: Array<[WidgetType, string]> = [['clock', 'M'], ['cpu', 'M'], ['ram', 'M'], ['gpu', 'M'], ['network', 'M'], ['visualizer', 'M']];
+        const order: Array<[WidgetType, string]> = [['clock', 'M'], ['cpu', 'M'], ['ram', 'M'], ['network', 'M'], ['visualizer', 'M'], ['gpu', 'M']];
         const out: WidgetRecord[] = [];
-        const margin = 24;
+        const margin = 20;
         const gap = 12;
         let col = 0;
         let y = margin;
-        let colW = 0;
-        const colX: number[] = [];
+        let colRight = mon.workArea.width - margin;
+        let colMaxW = 0;
         for (const [type, size] of order) {
             const d = WidgetBase.presetSize(type, size);
             const fw = d.w * s;
             const fh = d.h * s;
             if (y + fh + margin > mon.workArea.height && y > margin) {
                 col++;
+                colRight -= colMaxW + gap;
                 y = margin;
-                colW = 0;
+                colMaxW = 0;
             }
-            colW = Math.max(colW, fw);
-            if (colX[col] === undefined) {
-                const prev = colX[col - 1] ?? mon.workArea.width - margin;
-                colX[col] = col === 0 ? mon.workArea.width - margin - fw : prev - gap - fw;
-            }
-            const x = Math.max(margin, (colX[col] ?? 0) + (colW - fw) / 2);
+            colMaxW = Math.max(colMaxW, fw);
+            const x = Math.max(margin, colRight - fw);
             out.push({
                 id: rid(type), type, monitor: mon.connector, x: Math.round(x / 8) * 8, y: Math.round(y / 8) * 8,
                 w: d.w, h: d.h, size: size as WidgetRecord['size'],
                 opts: type === 'visualizer' ? {design: 'pillars', variant: 'rise'} : {},
             });
             y += fh + gap;
+            void col;
         }
         return out;
     }
@@ -354,6 +352,15 @@ export class LayoutManager implements WidgetContext {
         }
     }
 
+    updateReactivity(): void {
+        for (const w of this.widgets.values()) w.updateReactivity();
+    }
+
+    hasVisualizers(): boolean {
+        for (const w of this.widgets.values()) if (w instanceof VisualizerWidget) return true;
+        return false;
+    }
+
     wallpaperChanged(): void {
         this.blur.invalidate();
         for (const w of this.widgets.values()) w.requestBackdrop();
@@ -391,6 +398,11 @@ export class LayoutManager implements WidgetContext {
         for (const w of this.widgets.values()) if (w instanceof VisualizerWidget) w.mediaSettingChanged();
     }
 
+    /** Global audio defaults changed (fps, sensitivity, source): notify live visualizers. */
+    audioSettingsChanged(): void {
+        for (const w of this.widgets.values()) if (w instanceof VisualizerWidget) w.onOptionsChanged();
+    }
+
     setCovered(): void {
         for (const w of this.widgets.values()) {
             if (!(w instanceof VisualizerWidget)) continue;
@@ -416,7 +428,6 @@ export class LayoutManager implements WidgetContext {
         }
         for (const w of this.widgets.values()) w.destroy();
         this.widgets.clear();
-        this.prefs.destroy();
         this.layer.destroy();
     }
 

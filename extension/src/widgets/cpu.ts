@@ -1,14 +1,15 @@
-/** CPU widget: usage ring, temperature, clock and a history graph; details in the expanded view. */
+/** CPU widget: usage ring, load split, per-thread strip, system stats, optional top processes and history graph. */
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import type {Json} from '../daemonClient.js';
-import {ring, lineGraph, bar, stackedBar, setColor} from '../draw.js';
+import {bar, lineGraph, ring, roundRect, setColor, stackedBar} from '../draw.js';
 import * as F from '../format.js';
 import {Series} from '../series.js';
 import type {WidgetRecord} from '../settings.js';
 import {WidgetBase, level} from './base.js';
 import type {WidgetContext} from './context.js';
-import {chip, heading, hbox, lbl, ProcList, sep, statRow, vbox, type ProcItem} from './kit.js';
+import {chip, heading, hbox, lbl, ProcList, statGrid, statRow, vbox, type ProcItem} from './kit.js';
+import {shortCpuModel} from './cpuModel.js';
 import {limitsFor} from './thresholds.js';
 
 export class CpuWidget extends WidgetBase {
@@ -18,8 +19,12 @@ export class CpuWidget extends WidgetBase {
     private _procs: Json = {};
     private _usageLabel!: St.Label;
     private _infoLabel!: St.Label;
-    private _tempChip: St.Label | null = null;
+    private _modelLabel: St.Label | null = null;
+    private _profileChip: St.Label | null = null;
     private _throttle: St.Label | null = null;
+    private _compactSplitLegend: St.Label | null = null;
+    private _compactMeta: Record<string, St.Label> = {};
+    private _compactProcs: ProcList | null = null;
     private _split!: St.DrawingArea;
     private _splitLegend!: St.Label;
     private _threadRows: Array<{bar: St.DrawingArea; pct: St.Label; mhz: St.Label; temp: St.Label; frac: number}> = [];
@@ -41,13 +46,19 @@ export class CpuWidget extends WidgetBase {
         return ['cpu'];
     }
 
+    private showCompactProcs(): boolean {
+        return this.record.h >= 270 && this.optBool('show-procs', true);
+    }
+
+    protected override wantProcs(): boolean {
+        return this.showCompactProcs();
+    }
+
     protected override historySeries(): Array<[string, Series]> {
         return [['cpu.usage', this._usage], ['cpu.temp', this._temp]];
     }
 
     private get limits() {
-        const crit = (this.ctx.statics()['cpu'] as Json | undefined)?.['power_limits'] ? null : null;
-        void crit;
         return {
             temp: limitsFor(this.ctx.prefs, 'cpu_temp', this._data['temp_crit'] as number | null | undefined, this.record.opts),
             usage: limitsFor(this.ctx.prefs, 'cpu_high', null, this.record.opts),
@@ -55,24 +66,95 @@ export class CpuWidget extends WidgetBase {
     }
 
     protected buildCompact(box: St.BoxLayout): void {
-        const row = hbox(12, {y_align: Clutter.ActorAlign.CENTER, style: 'spacing: 12px; margin-top: 4px;'});
-        const ringArea = this.canvas(56, (cr, w, h) => {
+        const row = hbox(10, {y_align: Clutter.ActorAlign.CENTER, style: 'spacing: 10px; margin-top: 2px;'});
+        const ringSize = this.record.h >= 190 ? 50 : 54;
+        const ringArea = this.canvas(ringSize, (cr, w, h) => {
             const u = (this._data['usage'] as number | undefined) ?? 0;
             const l = level(u, this.limits.usage.warn, this.limits.usage.crit);
-            const r = Math.min(w, h) / 2 - 5;
-            ring(cr, w / 2, h / 2, r, 6, u / 100, this.color(l), this.palette.track);
+            const r = Math.min(w, h) / 2 - 4;
+            ring(cr, w / 2, h / 2, r, 5.5, u / 100, this.color(l), this.palette.track);
         }, false);
-        ringArea.set_size(56, 56);
+        ringArea.set_size(ringSize, ringSize);
         row.add_child(ringArea);
-        const col = vbox(0, {y_align: Clutter.ActorAlign.CENTER});
+        const col = vbox(0, {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
         this._usageLabel = lbl('–', 'dp-big-s');
-        this._infoLabel = lbl('', 'dp-small dp-dim');
+        this._infoLabel = lbl('', 'dp-tiny dp-dim', {}, true);
         col.add_child(this._usageLabel);
         col.add_child(this._infoLabel);
+        if (this.show('model')) {
+            this._modelLabel = lbl('', 'dp-micro dp-faint', {visible: false}, true);
+            col.add_child(this._modelLabel);
+            this.updateModelLabel();
+        }
         row.add_child(col);
         box.add_child(row);
-        if (this.record.h >= 150 && this.show('graph')) {
-            const g = this.canvas(40, (cr, w, h) => {
+
+        // Always-visible Section 1: User / System / IO split bar
+        if (this.record.h >= 160 && this.show('split')) {
+            const splitWrap = vbox(2, {style: 'margin-top: 4px;'});
+            const sb = this.canvas(5, (cr, w, h) => {
+                const d = this._data;
+                stackedBar(cr, 0, 0, w, h, [
+                    {frac: ((d['user'] as number) ?? 0) / 100, color: this.palette.accentVivid},
+                    {frac: ((d['system'] as number) ?? 0) / 100, color: this.palette.warn},
+                    {frac: ((d['iowait'] as number) ?? 0) / 100, color: this.palette.crit},
+                ], this.palette.track);
+            });
+            this._compactSplitLegend = lbl('', 'dp-micro dp-dim', {}, true);
+            splitWrap.add_child(sb);
+            splitWrap.add_child(this._compactSplitLegend);
+            box.add_child(splitWrap);
+        }
+
+        // Always-visible Section 2: Per-thread equalizer strip
+        if (this.record.h >= 184 && this.show('cores')) {
+            const coreCanvas = this.canvas(18, (cr, w, h) => {
+                const threads = (this._data['threads'] as number[] | undefined) ?? [];
+                const n = threads.length;
+                if (n === 0) return;
+                const gap = n > 16 ? 2 : 4;
+                const bw = Math.max(2, (w - gap * (n - 1)) / n);
+                const r = Math.min(3, bw / 2, h / 2);
+                for (let i = 0; i < n; i++) {
+                    const u = Math.min(100, Math.max(0, threads[i] ?? 0));
+                    const x = i * (bw + gap);
+                    roundRect(cr, x, 0, bw, h, r);
+                    setColor(cr, this.palette.track);
+                    cr.fill();
+                    const fh = Math.max(2.5, (u / 100) * h);
+                    roundRect(cr, x, h - fh, bw, fh, Math.min(r, fh / 2));
+                    setColor(cr, this.color(level(u, this.limits.usage.warn, this.limits.usage.crit)));
+                    cr.fill();
+                }
+            });
+            coreCanvas.style = 'margin-top: 5px;';
+            box.add_child(coreCanvas);
+        }
+
+        // Always-visible Section 3: Load / Uptime / Governor / Procs grid
+        if (this.record.h >= 210 && this.show('meta')) {
+            const grid = statGrid([
+                ['load', this.ctx._('Load (1/5/15)')],
+                ['uptime', this.ctx._('Uptime')],
+                ['gov', this.ctx._('Governor')],
+                ['procs', this.ctx._('Procs / Threads')],
+            ]);
+            this._compactMeta = grid.values;
+            box.add_child(grid.box);
+        }
+
+        // Always-visible Section 4: Top 3 CPU apps (L size / opt-in)
+        if (this.showCompactProcs()) {
+            const wrap = vbox(3, {style_class: 'dp-section'});
+            wrap.add_child(lbl(this.ctx._('TOP APPS'), 'dp-stat-key'));
+            this._compactProcs = new ProcList(3, true);
+            wrap.add_child(this._compactProcs.box);
+            box.add_child(wrap);
+        }
+
+        // Section 5: History graph
+        if (this.record.h >= 145 && this.show('graph')) {
+            const g = this.canvas(this.record.h >= 210 ? 28 : 36, (cr, w, h) => {
                 const now = Date.now();
                 const n = Math.max(20, Math.floor(w / 3));
                 const u = this._usage.resample(this.graphWindow, n, now);
@@ -83,13 +165,12 @@ export class CpuWidget extends WidgetBase {
                     lineGraph(cr, t, 0, 0, w, h, {min: 30, max: 110, color: {...this.palette.warn, a: 0.8}, fill: false, lineWidth: 1.2});
                 }
             });
-            g.style = 'margin-top: 6px;';
+            g.style = 'margin-top: 5px;';
             box.add_child(g);
         }
     }
 
     protected buildDetail(box: St.BoxLayout): void {
-        // user / system / iowait split
         box.add_child(heading(this.ctx._('Load')));
         this._split = this.canvas(8, (cr, w, h) => {
             const d = this._data;
@@ -132,7 +213,16 @@ export class CpuWidget extends WidgetBase {
         this.onStaticInfo();
     }
 
+    private updateModelLabel(): void {
+        if (!this._modelLabel) return;
+        const s = this.ctx.statics()['cpu'] as Json | undefined;
+        const model = shortCpuModel(s?.['model'] as string | undefined);
+        this._modelLabel.text = model;
+        this._modelLabel.visible = model.length > 0;
+    }
+
     override onStaticInfo(): void {
+        this.updateModelLabel();
         const s = this.ctx.statics()['cpu'] as Json | undefined;
         if (!s || !this._staticBox) return;
         this._staticBox.destroy_all_children();
@@ -194,7 +284,7 @@ export class CpuWidget extends WidgetBase {
             this.repaintAll();
         }
         const p = d['procs'] as Json | undefined;
-        if (p && this.expanded) {
+        if (p && (this.expanded || this._compactProcs)) {
             this._procs = p;
             this.updateProcs();
         }
@@ -209,9 +299,24 @@ export class CpuWidget extends WidgetBase {
         const t = c['temp_package'] as number | null;
         if (this.show('temp')) parts.push(F.temp(t, this.ctx.prefs.tempUnit));
         if (this.show('clock')) parts.push(F.mhz(c['avg_mhz'] as number | null));
+        const pw = c['power_w'] as number | null | undefined;
+        if (pw !== null && pw !== undefined) parts.push(F.watts(pw));
         this._infoLabel.text = parts.join(' · ');
-        // Exactly one of the warning / critical classes: cooling from critical to warning must change the colour.
-        this.setLevelClass(this._infoLabel, level(t, this.limits.temp.warn, this.limits.temp.crit));
+        this.setLevelClass(this._infoLabel, level(this.show('temp') ? t : null, this.limits.temp.warn, this.limits.temp.crit));
+
+        const prof = c['profile'] as string | null | undefined;
+        if (prof) {
+            if (!this._profileChip) {
+                this._profileChip = chip(prof);
+                this.badgeBox.add_child(this._profileChip);
+            } else {
+                this._profileChip.text = prof;
+            }
+        } else if (this._profileChip) {
+            this._profileChip.destroy();
+            this._profileChip = null;
+        }
+
         const thr = c['throttle'] as Json | undefined;
         const active = !!thr?.['active'];
         if (active && !this._throttle) {
@@ -221,7 +326,22 @@ export class CpuWidget extends WidgetBase {
             this._throttle.destroy();
             this._throttle = null;
         }
-        void this._tempChip;
+
+        if (this._compactSplitLegend) {
+            this._compactSplitLegend.text = `${this.ctx._('Usr')} ${F.pct(c['user'] as number, 0)} · ${this.ctx._('Sys')} ${F.pct(c['system'] as number, 0)} · ${this.ctx._('IO')} ${F.pct(c['iowait'] as number, 0)}`;
+        }
+        const m = this._compactMeta;
+        if (m['load']) {
+            const load = (c['load'] as number[]) ?? [];
+            m['load'].text = load.map(x => F.num(x, 2)).join(' · ') || '–';
+        }
+        if (m['uptime']) m['uptime'].text = F.duration(c['uptime_s'] as number | null);
+        if (m['gov']) {
+            const gov = String(c['governor'] ?? '–');
+            const turbo = c['turbo'] === true ? ' · Turbo' : '';
+            m['gov'].text = `${gov}${turbo}`;
+        }
+        if (m['procs']) m['procs'].text = `${c['process_count'] ?? '–'} / ${c['thread_count'] ?? '–'}`;
     }
 
     private updateDetail(c: Json): void {
@@ -257,8 +377,11 @@ export class CpuWidget extends WidgetBase {
     }
 
     private updateProcs(): void {
-        const list = ((this._procs['cpu'] as ProcItem[]) ?? []);
-        this._procList.update(list, p => F.pct(p.cpu_pct, 1), p => (p.count > 1 ? `${p.count} ${this.ctx._('processes')}` : this.ctx._('1 process')));
+        const list = (this._procs['cpu'] as ProcItem[]) ?? [];
+        const fmtVal = (p: ProcItem) => F.pct(p.cpu_pct, 1);
+        const fmtSub = (p: ProcItem) => (p.count > 1 ? `${p.count} ${this.ctx._('processes')}` : this.ctx._('1 process'));
+        if (this.expanded) this._procList.update(list, fmtVal, fmtSub);
+        this._compactProcs?.update(list, fmtVal, fmtSub);
     }
 
     protected override onExpandedChanged(): void {
@@ -270,7 +393,11 @@ export class CpuWidget extends WidgetBase {
     }
 
     protected override refreshAll(): void {
+        this.updateModelLabel();
+        if (Object.keys(this._data).length > 0 && this._usageLabel) {
+            this.updateCompact(this._data);
+            if (this.expanded) this.updateDetail(this._data);
+        }
         this.repaintAll();
-        void sep;
     }
 }

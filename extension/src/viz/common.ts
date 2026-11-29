@@ -9,11 +9,17 @@ export interface VizInput {
     /** target band values 0..1 (left channel when stereo) */
     bands: Float32Array;
     right: Float32Array;
+    /** target time-domain PCM samples -1..1 (zero-crossing stabilized; left channel when stereo) */
+    wave: Float32Array;
+    waveRight: Float32Array;
+    /** number of valid samples currently in `wave` */
+    waveLen: number;
     bass: number;
     lowMid: number;
     highMid: number;
     treble: number;
     rms: number;
+    peak: number;
     /** 0..1 beat strength (already limited so it never flashes more than 3×/s) */
     beat: number;
     /** 0 = playing … 1 = fully in the idle pose */

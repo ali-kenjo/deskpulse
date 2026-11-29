@@ -9,7 +9,6 @@ pub const API_VERSION: u32 = 1;
 pub const DIR_NAME: &str = "deskpulse";
 /// Group that may read RAPL energy counters after the opt-in.
 pub const POWER_GROUP: &str = "deskpulse";
-pub const POLKIT_ACTION_POWER: &str = "io.github.ali_kenjo.Deskpulse.power-readings";
-pub const POLKIT_ACTION_DMI: &str = "io.github.ali_kenjo.Deskpulse.read-memory";
+pub const POLKIT_ACTION_HELPER: &str = "io.github.ali_kenjo.Deskpulse.helper";
 pub const HELPER_PATH: &str = "/usr/libexec/deskpulse-helper";
 pub const UDEV_RULE_PATH: &str = "/etc/udev/rules.d/90-deskpulse-rapl.rules";

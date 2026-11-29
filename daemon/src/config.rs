@@ -47,9 +47,13 @@ impl Config {
     /// Merge a partial JSON document into the config; unknown keys are ignored.
     pub fn apply(&mut self, v: &Value) {
         if let Some(mode) = v["poll_mode"].as_str() {
+            let prev_custom = match self.poll {
+                PollMode::Custom(ms) => ms as u64,
+                _ => 1000,
+            };
             self.poll = match mode {
                 "normal" => PollMode::Normal,
-                "custom" => PollMode::Custom(v["poll_custom_ms"].as_u64().unwrap_or(1000).clamp(250, 60_000) as u32),
+                "custom" => PollMode::Custom(v["poll_custom_ms"].as_u64().unwrap_or(prev_custom).clamp(250, 60_000) as u32),
                 _ => PollMode::Auto,
             };
         }
@@ -95,7 +99,7 @@ impl Config {
         let r = requested.clamp(250, 60_000);
         match self.poll {
             PollMode::Normal => r,
-            PollMode::Custom(ms) => ms.max(r.min(ms)),
+            PollMode::Custom(ms) => ms,
             PollMode::Auto => {
                 if on_battery {
                     r.max(3000)

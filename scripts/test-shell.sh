@@ -33,6 +33,11 @@ centre() { # widget-id, part (button0|button1|palette:<label>|handle|body)
 }
 idof() { ev "[...$W.keys()].find(k=>k.startsWith('$1-'))"; }
 sleep 2
+if [ -z "$(count)" ]; then
+  echo "FAIL  nested gnome-shell did not answer on devtools bus (see ${XDG_RUNTIME_DIR:-/tmp}/deskpulse-dev/shell.log)"
+  echo 1 > "$RESULT_FILE"
+  exit 1
+fi
 ev "(()=>{const d=globalThis.__deskpulse; d.prefs.setBool('edit-mode', true); return 'on'})()" >/dev/null; sleep 1.5
 
 CLOCK=$(idof clock)
@@ -76,6 +81,13 @@ W1=$(ev "$W.get('$RAM').record.w")
 if [ "$W1" -gt "$W0" ]; then check "the resize handle enlarges the widget" ok ok; else check "the resize handle enlarges the widget" "$W1" "more than $W0"; fi
 
 ev "(()=>{globalThis.__deskpulse.prefs.setBool('edit-mode', false); return 'off'})()" >/dev/null; sleep 2
+
+CPU=$(idof cpu)
+check "CPU widget shows CPU model when show-model is enabled" "$(ev "(()=>{const w=$W.get('$CPU'); return w._modelLabel && w._modelLabel.visible && w._modelLabel.text.includes('i5-10300H') ? 'yes' : 'no';})()")" yes
+ev "(()=>{const d=globalThis.__deskpulse; const f=d.prefs.readLayout(); const list=f.setups[f.last]; const r=list.find(x=>x.id==='$CPU'); r.opts['show-model']=false; d.prefs.writeLayout(f); return 'ok'})()" >/dev/null; sleep 1
+check "CPU widget hides CPU model when show-model is disabled" "$(ev "(()=>{const w=$W.get('$CPU'); return w._modelLabel === null ? 'yes' : 'no';})()")" yes
+ev "(()=>{const d=globalThis.__deskpulse; const f=d.prefs.readLayout(); const list=f.setups[f.last]; const r=list.find(x=>x.id==='$CPU'); r.opts['show-model']=true; d.prefs.writeLayout(f); return 'ok'})()" >/dev/null; sleep 1
+check "CPU widget restores CPU model when show-model is re-enabled" "$(ev "(()=>{const w=$W.get('$CPU'); return w._modelLabel && w._modelLabel.visible && w._modelLabel.text.includes('i5-10300H') ? 'yes' : 'no';})()")" yes
 
 V="[...$W.values()].find(x=>x.record.type==='visualizer')"
 age() { ev "(()=>{const v=$V; return Math.round(GLib.get_monotonic_time()/1000 - v._lastFrameAt)})()"; }

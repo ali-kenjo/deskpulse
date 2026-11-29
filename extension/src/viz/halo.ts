@@ -15,6 +15,8 @@ export interface HaloGeometry {
 
 export class Halo implements Design {
     variant: HaloVariant = 'spokes';
+    /** Additional static angle offset (radians) from the widget's rotation setting; cover stays upright. */
+    baseAngle = 0;
     breath = 0;
     private _lvl = new Float32Array(64);
     private _slow = new Float32Array(64);
@@ -69,7 +71,7 @@ export class Halo implements Design {
         this._half = n / 2;
         const r0 = g.coverRadius * (1 + 0.07 * this.breath) * 1.08 + 4;
         const maxLen = Math.max(4, g.radius - r0);
-        const rot = this._rot;
+        const rot = this._rot + this.baseAngle;
         const bandAt = (k: number) => {
             // Mirror left/right: index 0 at the top (bass) to the bottom (treble).
             const i = k < n / 2 ? k : n - 1 - k;

@@ -5,27 +5,15 @@
   <vendor>Deskpulse</vendor>
   <vendor_url>https://github.com/ali-kenjo/deskpulse</vendor_url>
 
-  <action id="io.github.ali_kenjo.Deskpulse.power-readings">
-    <description>Change access to CPU power readings</description>
-    <message>Authentication is required to allow or remove access to CPU power readings for Deskpulse</message>
+  <action id="io.github.ali_kenjo.Deskpulse.helper">
+    <description>Run Deskpulse privileged setup helper</description>
+    <message>Authentication is required for Deskpulse to configure CPU power readings or read SMBIOS memory details</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/deskpulse-helper</annotate>
-    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
-  </action>
-
-  <action id="io.github.ali_kenjo.Deskpulse.read-memory">
-    <description>Read memory module details</description>
-    <message>Authentication is required to read the memory module details (dmidecode) for Deskpulse</message>
-    <defaults>
-      <allow_any>no</allow_any>
-      <allow_inactive>no</allow_inactive>
-      <allow_active>auth_admin</allow_active>
-    </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/sbin/dmidecode</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
 </policyconfig>

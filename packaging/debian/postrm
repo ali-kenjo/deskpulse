@@ -3,12 +3,19 @@ set -e
 case "$1" in
 remove|purge)
     glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
-    # Undo the optional power-readings setup if the user enabled it.
+    # Remove the optional power-readings udev rule and restore kernel-default permissions.
     rm -f /etc/udev/rules.d/90-deskpulse-rapl.rules
-    if getent group deskpulse >/dev/null 2>&1; then
-        groupdel deskpulse >/dev/null 2>&1 || true
-    fi
+    for f in /sys/class/powercap/*/energy_uj /sys/class/powercap/*/*/energy_uj; do
+        [ -e "$f" ] || continue
+        chgrp root "$f" 2>/dev/null || true
+        chmod 0400 "$f" 2>/dev/null || true
+    done
     udevadm control --reload >/dev/null 2>&1 || true
     ;;
 esac
+if [ "$1" = "purge" ]; then
+    if getent group deskpulse >/dev/null 2>&1; then
+        groupdel deskpulse >/dev/null 2>&1 || true
+    fi
+fi
 exit 0

@@ -6,7 +6,7 @@ use crate::util::*;
 use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor, TemperatureThreshold};
 use nvml_wrapper::Nvml;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,7 +183,7 @@ pub struct Gpus {
     state: HashMap<String, GpuState>,
     nvml: Option<Nvml>,
     nvml_failed: bool,
-    fdinfo_prev: HashMap<(u32, String), (u64, Instant)>,
+    fdinfo_prev: HashMap<(String, u32, String), (u64, Instant)>,
 }
 
 impl Gpus {
@@ -229,14 +229,19 @@ impl Gpus {
         json!({ "gpus": gpus, "prime_mode": prime_mode(&self.root) })
     }
 
-    /// `want_procs`: expanded view open (per-process data). `idle_poll`: slowest NVML cadence while idle.
+    /// `want_procs`: expanded view open (per-process data & full telemetry).
     pub fn sample(&mut self, want_procs: bool) -> Value {
+        self.sample_with(want_procs, want_procs)
+    }
+
+    /// `want_details`: include extra live metrics (power, mem clock, enc/dec, PCIe) for already-awake GPUs.
+    pub fn sample_with(&mut self, want_procs: bool, want_details: bool) -> Value {
         let prime = prime_mode(&self.root);
         let gpus_meta = self.gpus.clone();
         let mut out = Vec::new();
         for g in &gpus_meta {
             out.push(match g.vendor {
-                Vendor::Nvidia => self.sample_nvidia(g, want_procs, prime.as_deref()),
+                Vendor::Nvidia => self.sample_nvidia(g, want_procs, want_details, prime.as_deref()),
                 Vendor::Amd => self.sample_amd(g, want_procs),
                 Vendor::Intel => self.sample_intel(g, want_procs),
                 Vendor::Other => json!({ "id": g.id(), "vendor": "other", "state": "unsupported" }),
@@ -280,7 +285,15 @@ impl Gpus {
         self.nvml_failed
     }
 
-    fn sample_nvidia(&mut self, g: &PciGpu, want_procs: bool, prime: Option<&str>) -> Value {
+    /// Release any open NVML handle when the daemon goes idle so nothing keeps the device open or consumes RSS.
+    pub fn release_nvml(&mut self) {
+        self.nvml = None;
+        for st in self.state.values_mut() {
+            st.busy = false;
+        }
+    }
+
+    fn sample_nvidia(&mut self, g: &PciGpu, want_procs: bool, want_details: bool, prime: Option<&str>) -> Value {
         // 1. Power state first. Nothing below runs while the GPU is not fully awake.
         let status = self.runtime_status(g);
         if status != "active" && status != "unknown" {
@@ -375,16 +388,18 @@ impl Gpus {
                     "power_limit_w": dev.enforced_power_limit().ok().map(|mw| mw as f64 / 1000.0),
                 }));
             }
-            if want_procs {
-                // Detail view only: these calls are the expensive ones.
+            if want_procs || want_details {
                 v["mem_util"] = json!(util.as_ref().map(|u| u.memory));
                 v["enc_util"] = json!(dev.encoder_utilization().ok().map(|u| u.utilization));
                 v["dec_util"] = json!(dev.decoder_utilization().ok().map(|u| u.utilization));
                 v["mem_clock_mhz"] = json!(dev.clock_info(Clock::Memory).ok());
-                v["throttle"] = json!(throttle_names(dev.current_throttle_reasons().ok().map(|t| t.bits()).unwrap_or(0)));
                 v["power_w"] = opt_f(dev.power_usage().ok().map(|mw| mw as f64 / 1000.0));
                 v["fan_pct"] = json!(dev.fan_speed(0).ok());
                 v["pcie"] = json!({ "gen": dev.current_pcie_link_gen().ok(), "width": dev.current_pcie_link_width().ok() });
+            }
+            if want_procs {
+                // `throttle_reasons` costs ~30 ms on laptop GPUs: read only when expanded.
+                v["throttle"] = json!(throttle_names(dev.current_throttle_reasons().ok().map(|t| t.bits()).unwrap_or(0)));
             }
             if let Some(n) = name {
                 if let Some(st) = self.state.get_mut(&g.id()) {
@@ -433,7 +448,7 @@ impl Gpus {
             && let (Some(dst), Some(src)) = (v.as_object_mut(), limits.as_object()) {
                 for (k, val) in src {
                     // Detail-only keys are left out of the compact reading.
-                    if want_procs || !matches!(k.as_str(), "mem_clock_max_mhz" | "power_limit_w") {
+                    if want_procs || want_details || !matches!(k.as_str(), "mem_clock_max_mhz" | "power_limit_w") {
                         dst.insert(k.clone(), val.clone());
                     }
                 }
@@ -570,7 +585,7 @@ impl Gpus {
     fn fdinfo_processes(&mut self, g: &PciGpu) -> Value {
         let now = Instant::now();
         let mut by_pid: HashMap<u32, (Option<f64>, u64)> = HashMap::new();
-        let mut seen_keys: Vec<(u32, String)> = Vec::new();
+        let mut seen_keys: HashSet<(String, u32, String)> = HashSet::new();
         for pid_s in self.root.list("/proc") {
             let Ok(pid) = pid_s.parse::<u32>() else { continue };
             let fddir = format!("/proc/{pid}/fdinfo");
@@ -601,7 +616,7 @@ impl Gpus {
                 clients.insert(client, (engine, mem));
             }
             for (client, (engine, mem)) in clients {
-                let key = (pid, client.clone());
+                let key = (g.addr.clone(), pid, client.clone());
                 let pct = match self.fdinfo_prev.get(&key) {
                     Some((pe, pt)) => {
                         let wall = now.duration_since(*pt).as_nanos() as f64;
@@ -610,7 +625,7 @@ impl Gpus {
                     None => None,
                 };
                 self.fdinfo_prev.insert(key.clone(), (engine, now));
-                seen_keys.push(key);
+                seen_keys.insert(key);
                 let e = by_pid.entry(pid).or_insert((None, 0));
                 e.0 = match (e.0, pct) {
                     (Some(a), Some(b)) => Some(a + b),
@@ -619,7 +634,8 @@ impl Gpus {
                 e.1 += mem;
             }
         }
-        self.fdinfo_prev.retain(|k, _| seen_keys.contains(k));
+        // Only prune stale entries for THIS GPU so multi-GPU systems do not wipe each other's history.
+        self.fdinfo_prev.retain(|k, _| k.0 != g.addr || seen_keys.contains(k));
         let mut found: Vec<Value> = by_pid
             .into_iter()
             .map(|(pid, (pct, mem))| json!({ "pid": pid, "name": proc_name(&self.root, pid), "engine_pct": pct.map(|p| round1(p.min(100.0))), "mem": mem }))
@@ -700,5 +716,41 @@ mod tests {
     fn hex() {
         assert_eq!(parse_hex("0x10de\n"), Some(0x10de));
         assert_eq!(Vendor::from_id(0x1002), Vendor::Amd);
+    }
+
+    #[test]
+    fn multi_gpu_fdinfo_history_isolated() {
+        let dir = std::env::temp_dir().join(format!("deskpulse-fdinfo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("proc/100/fdinfo")).unwrap();
+        std::fs::create_dir_all(dir.join("proc/200/fdinfo")).unwrap();
+        std::fs::write(dir.join("proc/100/comm"), "app-intel\n").unwrap();
+        std::fs::write(dir.join("proc/200/comm"), "app-amd\n").unwrap();
+        std::fs::write(
+            dir.join("proc/100/fdinfo/3"),
+            "drm-driver:\ti915\ndrm-client-id:\t1\ndrm-pdev:\t0000:00:02.0\ndrm-engine-render:\t10000000 ns\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("proc/200/fdinfo/4"),
+            "drm-driver:\tamdgpu\ndrm-client-id:\t1\ndrm-pdev:\t0000:01:00.0\ndrm-engine-gfx:\t20000000 ns\n",
+        )
+        .unwrap();
+        let root = Root::fixture(&dir);
+        let mut gpus = Gpus::new(&root);
+        let intel = PciGpu { addr: "0000:00:02.0".into(), vendor: Vendor::Intel, vendor_id: 0x8086, device_id: 1, driver: "i915".into(), card: None, boot_vga: true };
+        let amd = PciGpu { addr: "0000:01:00.0".into(), vendor: Vendor::Amd, vendor_id: 0x1002, device_id: 2, driver: "amdgpu".into(), card: None, boot_vga: false };
+
+        let _ = gpus.fdinfo_processes(&intel);
+        let _ = gpus.fdinfo_processes(&amd);
+        // Second sample with higher engine ns: Intel's previous entry must still exist after AMD ran.
+        std::fs::write(
+            dir.join("proc/100/fdinfo/3"),
+            "drm-driver:\ti915\ndrm-client-id:\t1\ndrm-pdev:\t0000:00:02.0\ndrm-engine-render:\t25000000 ns\n",
+        )
+        .unwrap();
+        let p = gpus.fdinfo_processes(&intel);
+        assert!(p[0]["engine_pct"].is_number(), "multi-GPU fdinfo must keep per-GPU prev state: {p}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

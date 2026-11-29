@@ -6,11 +6,12 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/docs/screenshots"
 mkdir -p "$OUT"
 INNER=$(mktemp --suffix=.sh)
+trap 'rm -f "$INNER"' EXIT
 cat > "$INNER" <<'INNER_EOF'
 D="gdbus call --session --dest local.deskpulse.Devtools --object-path /local/deskpulse/Devtools --method local.deskpulse.Devtools"
 shot() { $D.Screenshot "$1" >/dev/null; sleep 1.0; }
 ev() { $D.Eval "$1" | sed "s/^('//; s/',)\$//"; }
-viz() { ev "(()=>{const d=globalThis.__deskpulse; const w=[...d.layout.widgets.values()].find(x=>x.record.type==='visualizer'); const rec=w.record; const copy={...rec, w:\$3, h:\$4, opts:{...rec.opts, design:'\$1', variant:'\$2', 'color-mode':'\${5:-accent}'}}; d.layout.removeWidget(rec.id,false); d.layout.addWidget(copy); d.edit.sync(); return 'ok'})()" >/dev/null; }
+viz() { ev "(()=>{const d=globalThis.__deskpulse; const w=[...d.layout.widgets.values()].find(x=>x.record.type==='visualizer'); const rec=w.record; const copy={...rec, w:$3, h:$4, opts:{...rec.opts, design:'$1', variant:'$2', 'color-mode':'${5:-accent}'}}; d.layout.removeWidget(rec.id,false); d.layout.addWidget(copy); d.edit.sync(); return 'ok'})()" >/dev/null; }
 sleep 3
 # dismiss the first-run notification so it does not cover the widgets
 ev "(()=>{Main.messageTray.getSources().forEach(s=>s.destroy()); return 'ok'})()" >/dev/null
@@ -25,6 +26,7 @@ shot "$OUT/cpu-expanded.png"
 ev "(()=>{const d=globalThis.__deskpulse; for(const w of d.layout.widgets.values()) d.edit.collapse(w); return 'x'})()" >/dev/null; sleep 1
 # the GIF: every design, 5 frames each
 FR=$(mktemp -d)
+trap 'rm -rf "$FR"' EXIT
 n=0
 for spec in "pillars rise 328 144 accent" "pillars led 328 144 spectrum" "silk single 328 144 accent" "silk stereo 328 144 spectrum" "halo spokes 328 144 album" "aurora card 328 144 accent"; do
   viz $spec; sleep 1.5

@@ -5,7 +5,7 @@ import St from 'gi://St';
 import type {Json, SubSpec, Subscription} from '../daemonClient.js';
 import {optBool, optNum, optStr, type WidgetRecord} from '../settings.js';
 import {EXPANDED_SIZE, SIZE_PRESETS, type Color} from '../theme/tokens.js';
-import type {Palette, TextMode} from '../theme/theme.js';
+import type {Palette, SurfaceOverrides, TextMode} from '../theme/theme.js';
 import type {Series} from '../series.js';
 import type {Ctx} from '../draw.js';
 import type {WidgetContext} from './context.js';
@@ -99,6 +99,21 @@ export abstract class WidgetBase {
         return null;
     }
 
+    /** Opt-in low-cadence telemetry for always-visible compact info sections. */
+    protected wantProcs(): boolean {
+        return false;
+    }
+    protected wantLatency(): boolean {
+        return false;
+    }
+    protected wantGpuDetails(): boolean {
+        return false;
+    }
+    /** True when the widget contains interactive controls (such as Halo media buttons) in locked mode. */
+    protected needsLockedPointer(): boolean {
+        return false;
+    }
+
     /** Called when options changed from Settings. */
     onOptionsChanged(): void {
         this.refreshAll();
@@ -137,6 +152,12 @@ export abstract class WidgetBase {
         this.applyGeometry();
         this.applyTheme();
         this.applyOpacity();
+        this.updateReactivity();
+    }
+
+    /** In locked mode with click-action = 'none', widgets become true click-through so desktop/DING clicks pass straight through. */
+    updateReactivity(): void {
+        this.actor.reactive = this.editing || this.expanded || this.ctx.prefs.str('click-action') !== 'none' || this.needsLockedPointer();
     }
 
     start(): void {
@@ -168,6 +189,9 @@ export abstract class WidgetBase {
             expanded: this.expanded ? this.expandedTopics() : [],
             intervalMs: pollMs,
             audio: this.audioSpec() ?? null,
+            wantProcs: this.wantProcs(),
+            wantLatency: this.wantLatency(),
+            wantGpuDetails: this.wantGpuDetails(),
         };
     }
 
@@ -188,6 +212,10 @@ export abstract class WidgetBase {
             }),
         );
         if (!this._destroyed) this.repaintAll();
+    }
+
+    protected get isDestroyed(): boolean {
+        return this._destroyed;
     }
 
     destroy(): void {
@@ -296,11 +324,13 @@ export abstract class WidgetBase {
                 duration: dur,
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
                 onComplete: () => {
+                    if (this._destroyed) return;
                     this.updateCanvasRedraw();
                     this.requestBackdrop();
                 },
             });
         }
+        this.updateReactivity();
         this.onExpandedChanged();
         this.refreshAll();
     }
@@ -310,6 +340,15 @@ export abstract class WidgetBase {
     }
 
     // ------------------------------------------------------------ surface
+
+    protected surfaceOverrides(): SurfaceOverrides {
+        const bg = this.record.opts['bg-opacity'];
+        const border = this.record.opts['show-border'];
+        return {
+            bgOpacity: typeof bg === 'number' && Number.isFinite(bg) ? bg : undefined,
+            showBorder: typeof border === 'boolean' ? border : undefined,
+        };
+    }
 
     applyOpacity(): void {
         const global_ = this.ctx.prefs.int('opacity') / 100;
@@ -329,19 +368,24 @@ export abstract class WidgetBase {
         this.refreshAll();
     }
 
-    private restyle(): void {
-        const surf = this.ctx.theme.surface();
+    protected restyle(): void {
+        const surf = this.ctx.theme.surface(this.surfaceOverrides());
+        if (surf.floatingText) this.actor.add_style_class_name('dp-floating');
+        else this.actor.remove_style_class_name('dp-floating');
         let css = surf.css;
-        if (this._backdropUri && this.ctx.theme.frosted) {
+        if (this._backdropUri && surf.useBlur) {
             css += ` background-image: url("${this._backdropUri}"); background-size: cover;`;
-        } else if (this.ctx.theme.frosted) {
+        } else if (surf.useBlur) {
             const t = surf.tint;
-            css += ` background-color: rgba(${Math.round(t.r * 255)},${Math.round(t.g * 255)},${Math.round(t.b * 255)},${Math.min(0.9, surf.tintAlpha + 0.2).toFixed(2)});`;
+            const a = Math.min(0.85, Math.max(surf.tintAlpha, surf.blurAlpha * 0.45));
+            css += a > 0.005
+                ? ` background-color: rgba(${Math.round(t.r * 255)},${Math.round(t.g * 255)},${Math.round(t.b * 255)},${a.toFixed(3)});`
+                : ' background-color: transparent;';
         }
         this.actor.set_style(css);
     }
 
-    /** Debounced re-render of the static blurred backdrop for the current rectangle. */
+    /** Debounced re-render of the static blurred backdrop (or wallpaper luminance check for clear cards). */
     requestBackdrop(): void {
         if (!this.ctx.theme.frosted) {
             this._backdropUri = '';
@@ -364,7 +408,7 @@ export abstract class WidgetBase {
         const x = (this._savedPos?.x ?? this.record.x) + (mon.workArea.x - mon.geometry.x);
         const y = (this._savedPos?.y ?? this.record.y) + (mon.workArea.y - mon.geometry.y);
         try {
-            const res = await this.ctx.blur.render(this.record.id, mon, {x, y, width: w, height: h});
+            const res = await this.ctx.blur.render(this.record.id, mon, {x, y, width: w, height: h}, this.surfaceOverrides());
             if (this._destroyed || token !== this._backdropToken) return;
             if (!res) {
                 this._backdropUri = '';

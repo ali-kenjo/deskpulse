@@ -46,6 +46,10 @@ subscriptions are dropped.
 | `audio_stereo` | `b` | When true `bands` is the left channel and `right` the right channel. |
 | `audio_fps` | `u` | 10 … 60, default 60. |
 | `audio_gain` | `d` | Manual sensitivity; `0` = automatic. |
+| `audio_mode` | `s` | `"spectrum"` (default, FFT bands 0–255) or `"waveform"` (zero-crossing-stabilized PCM samples centered at 128). |
+| `want_procs` | `b` | Include `procs` at low cadence (3 s) even without an expanded view. |
+| `want_latency` | `b` | Run gentle latency probes (10 s) even without an expanded view. |
+| `want_gpu_details` | `b` | Include extra live metrics (power, memory clock, encoder/decoder, PCIe) for already-awake GPUs without waking sleeping GPUs. |
 
 ## Signals
 
