@@ -3,7 +3,24 @@
 All notable changes to Deskpulse. The format follows [Keep a Changelog](https://keepachangelog.com/), versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - unreleased
+## [0.2.0] - 2026-11-30
+
+### Added
+- **CPU widget**: new `Show CPU model` setting displaying a condensed processor name on the desktop card (full model remains in the expanded view).
+- **Sound visualizer**: Oscilloscope (real-time zero-crossing-stabilized PCM waveform: Line, Stereo Dual, Liquid Fill) and Soundwave (scrolling Mirror Tape and Smooth Horizon) designs, universal rotation (0°/90°/180°/270° and custom angle with aspect-ratio swap and edit-mode quick-rotate button), and a compact non-clickable now-playing footer bar.
+- **Transparency & glass presets**: one-click surface presets (*Airy Glass*, *Clear / Floating*, *Frosted Glass*, *Native GNOME*) plus global and per-widget background opacity and border/shadow controls.
+- **Always-visible compact sections**: load split, per-thread activity strip, metadata grid, memory breakdown/PSI, stacked multi-GPU view, mini month calendar, and live network link/IP/latency/usage tiles right on desktop cards.
+- **Tests & CI**: Node unit test suite (`extension/tests/unit.mjs`) covering surface math, blur math, time-series warm-up, rotation geometry, beat limiting, color extraction, thresholds, and CPU model formatting; shellcheck and version alignment checks in `make lint`.
+
+### Fixed
+- **Daemon alerts**: out-of-phase topic ticks no longer reset pending sustained-duration alert timers.
+- **PipeWire & DSP**: guarded against zero/low sample rates (e.g. 8/16 kHz Bluetooth HFP streams), zeroed bands above Nyquist, and respected PipeWire buffer chunk offsets.
+- **Multi-GPU & idle power**: isolated per-GPU DRM `fdinfo` history across multiple GPUs, and released the NVML handle when the daemon goes idle.
+- **History, usage, latency & safety**: fixed history ring shrinking on sub-second overwrites at capacity; added `"available": true` to real `GetUsage` reports and preserved pending rows on failed SQLite commits; bounded latency probes with a concurrency guard and skipped `0.0.0.0` VPN gateways; hardened `/proc/<pid>/stat` parsing and `.desktop` lookup; unified RAPL path lookup and processor counting; improved `file://localhost/` art URLs and media transport state updates.
+- **Extension & preferences**: fixed the media "Next" button reactivity bug; stopped Audio preferences from resetting the saved `audio-source` on open; wired global audio defaults (`audio-fps`, `audio-sensitivity`, `audio-source`) and 15↔30 fps switching to live visualizers; raised `RunPrivilegedSetup` D-Bus timeout to 2 minutes for `pkexec` password entry; eliminated blur cache startup deletion race and redundant double blur renders; guarded async widget/prefs callbacks against use-after-destroy and timer/pointer-grab leaks; separated lock-screen and overview visibility states; updated units and privacy mode immediately on widgets.
+- **Packaging & scripts**: hardened `deskpulse-helper` udev rule and `dmidecode` lookup; sanitized Snap-injected environment overrides in `scripts/dev-shell.sh`; fixed syntax and temp-file cleanup in helper scripts.
+
+## [0.1.0] - 2026-11-28
 
 First complete version.
 

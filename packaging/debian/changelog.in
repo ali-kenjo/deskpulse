@@ -1,5 +1,5 @@
 deskpulse (@VERSION@) resolute; urgency=medium
 
-  * First complete version. See CHANGELOG.md in /usr/share/doc/deskpulse.
+  * Release @VERSION@. See CHANGELOG.md in /usr/share/doc/deskpulse.
 
- -- Ali Kenjo <285495463+ali-kenjo@users.noreply.github.com>  Sat, 28 Nov 2026 12:00:00 +0100
+ -- Ali Kenjo <285495463+ali-kenjo@users.noreply.github.com>  Mon, 30 Nov 2026 00:30:00 +0100

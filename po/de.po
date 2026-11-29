@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: deskpulse 0.1.0\n"
+"Project-Id-Version: deskpulse 0.2.0\n"
 "PO-Revision-Date: 2026-11-28 16:00+0100\n"
 "Last-Translator: Ali Kenjo\n"
 "Language-Team: German\n"
