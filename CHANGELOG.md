@@ -3,7 +3,7 @@
 All notable changes to Deskpulse. The format follows [Keep a Changelog](https://keepachangelog.com/), versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.1] - 2026-12-02
 
 ### Fixed
 - **Widgets went blank after a few hours, only the clock kept working.** The daemon leaked one file descriptor

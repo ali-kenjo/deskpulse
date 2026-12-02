@@ -40,7 +40,7 @@ widget is listening (for example on the lock screen).
 Needs Ubuntu 26.04 (GNOME Shell 50) on x86_64.
 
 ```bash
-sudo apt install ./deskpulse_0.2.0_amd64.deb        # from the Releases page
+sudo apt install ./deskpulse_0.2.1_amd64.deb        # from the Releases page
 ```
 
 Log out and back in (GNOME only finds new extensions at login), then enable it in the **Extensions** app or with
