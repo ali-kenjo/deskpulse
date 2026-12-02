@@ -168,6 +168,8 @@ struct Engine {
     last_flush: Instant,
     last_static_gpu: String,
     last_snapshot_procs: Value,
+    /// NVML failure state the capabilities were last computed with.
+    nvml_failed_seen: bool,
 }
 
 pub async fn run(args: EngineArgs) {
@@ -215,6 +217,7 @@ pub async fn run(args: EngineArgs) {
         last_flush: Instant::now(),
         last_static_gpu: String::new(),
         last_snapshot_procs: Value::Null,
+        nvml_failed_seen: false,
         a: args,
     };
     e.init_static().await;
@@ -267,6 +270,7 @@ impl Engine {
             rapl_readable: self.cpu.power_readable(),
             nvml_failed: self.gpus.nvml_unavailable(),
         };
+        self.nvml_failed_seen = inputs.nvml_failed;
         *lock_or_recover(&self.a.shared.caps) = caps::compute(&self.a.root, &inputs);
     }
 
@@ -548,13 +552,18 @@ impl Engine {
             }
         }
         if wanted.is_empty() {
-            self.audio = None; // joins the PipeWire thread: nothing of ours stays connected
+            self.audio = None; // tells the PipeWire thread to disconnect and end (without waiting for it here)
             self.audio_retry = None;
             return;
         }
         if self.audio.is_none() {
             self.audio_retry = None;
-            self.audio = Some(capture::spawn(self.audio_tx.clone()));
+            self.audio = capture::spawn(self.audio_tx.clone());
+            if self.audio.is_none() {
+                // Handled like PipeWire going away: reported, and tried again with a growing delay.
+                let _ = self.audio_tx.send(capture::Event::Unavailable("the capture thread could not be started".into()));
+                return;
+            }
         }
         if let Some(h) = &self.audio {
             h.set(wanted);
@@ -770,6 +779,14 @@ impl Engine {
                 if s != self.last_static_gpu {
                     self.last_static_gpu = s.clone();
                     lock_or_recover(&self.a.shared.static_info).insert("gpu".into(), s);
+                }
+                // NVML failed or came back (it is tried again after a failure): update the capability report.
+                if self.gpus.nvml_unavailable() != self.nvml_failed_seen {
+                    self.nvml_failed_seen = self.gpus.nvml_unavailable();
+                    self.refresh_caps();
+                    if let Some(em) = self.emitter() {
+                        let _ = Iface::capabilities_changed(&em).await;
+                    }
                 }
             }
             vals.insert("gpu", v);

@@ -183,7 +183,32 @@ pub struct Gpus {
     state: HashMap<String, GpuState>,
     nvml: Option<Nvml>,
     nvml_failed: bool,
+    /// After a failed NVML init: when to try again.
+    nvml_retry_at: Option<Instant>,
     fdinfo_prev: HashMap<(String, u32, String), (u64, Instant)>,
+}
+
+/// Wait before a failed NVML init is tried again.
+const NVML_RETRY: Duration = Duration::from_secs(60);
+
+/// Keep libnvidia-ml loaded for the life of the process.
+///
+/// nvml-wrapper loads the library in every `Nvml::init()` and unloads it when the handle is dropped.
+/// libnvidia-ml opens an eventfd when it is loaded and never closes it, so every load/unload leaks one
+/// file descriptor. The handle is released after each idle poll (every ~8 s), so the daemon used to
+/// run out of descriptors after about two hours: from then on every /proc and /sys read, NVML and the
+/// audio capture failed and the widgets went blank. With the library pinned, the dlopen inside
+/// `Nvml::init()` only takes another reference and nvmlInit/nvmlShutdown reuse the same state.
+///
+/// Returns whether the library could be loaded. Only the first call tries.
+pub fn pin_nvml_library() -> bool {
+    static PINNED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PINNED.get_or_init(|| {
+        // SAFETY: constant NUL-terminated name; the handle is deliberately never closed.
+        // Same flags as libloading uses inside nvml-wrapper, plus NODELETE.
+        let handle = unsafe { libc::dlopen(c"libnvidia-ml.so.1".as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL | libc::RTLD_NODELETE) };
+        !handle.is_null()
+    })
 }
 
 impl Gpus {
@@ -193,7 +218,7 @@ impl Gpus {
         for g in &gpus {
             state.insert(g.id(), GpuState { name: Some(pci_name(root, g)), ..Default::default() });
         }
-        Gpus { root: root.clone(), gpus, state, nvml: None, nvml_failed: false, fdinfo_prev: HashMap::new() }
+        Gpus { root: root.clone(), gpus, state, nvml: None, nvml_failed: false, nvml_retry_at: None, fdinfo_prev: HashMap::new() }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -269,12 +294,24 @@ impl Gpus {
     // ------------------------------------------------------------ NVIDIA
 
     fn ensure_nvml(&mut self) -> Option<&Nvml> {
-        if self.nvml.is_none() && !self.nvml_failed {
+        if self.nvml.is_none() && self.nvml_retry_at.is_none_or(|t| Instant::now() >= t) {
+            pin_nvml_library();
             match Nvml::init() {
-                Ok(n) => self.nvml = Some(n),
+                Ok(n) => {
+                    if self.nvml_failed {
+                        tracing::info!("NVML is available again");
+                    }
+                    self.nvml = Some(n);
+                    self.nvml_failed = false;
+                    self.nvml_retry_at = None;
+                }
                 Err(e) => {
-                    tracing::info!("NVML unavailable: {e}");
+                    if !self.nvml_failed {
+                        tracing::info!("NVML unavailable: {e}");
+                    }
+                    // Not for good: the driver may be busy right after a resume or a driver update.
                     self.nvml_failed = true;
+                    self.nvml_retry_at = Some(Instant::now() + NVML_RETRY);
                 }
             }
         }

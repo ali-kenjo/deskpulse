@@ -24,17 +24,10 @@ pub struct CapInputs {
     pub nvml_failed: bool,
 }
 
+/// Loading and unloading libnvidia-ml leaks a file descriptor each time, so the library is loaded once
+/// and kept (see `pin_nvml_library`).
 fn nvml_lib_present() -> bool {
-    unsafe {
-        let name = std::ffi::CString::new("libnvidia-ml.so.1").unwrap();
-        let h = libc::dlopen(name.as_ptr(), libc::RTLD_LAZY);
-        if h.is_null() {
-            false
-        } else {
-            libc::dlclose(h);
-            true
-        }
-    }
+    crate::collect::gpu::pin_nvml_library()
 }
 
 pub fn icmp_allowed() -> bool {

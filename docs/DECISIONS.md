@@ -20,7 +20,9 @@ Decisions taken while building, with the reason. Newest at the bottom of each gr
    timer and would otherwise keep the card awake forever. NVML also costs ~21 MB of resident memory and ~10 ms per
    init, so: busy GPU (or open detail view) = persistent handle and a reading every tick; idle GPU = transient handle
    and a reading every ~8 s (a GPU that drives a display or runs PRIME `nvidia` cannot sleep, so it skips the
-   12 s sleep back-off). Expensive queries run only for the detail view.
+   12 s sleep back-off). Expensive queries run only for the detail view. A transient handle means
+   nvmlInit/nvmlShutdown, never unloading the library: libnvidia-ml leaks an eventfd per load, so it is loaded once
+   (`RTLD_NODELETE`) and kept for the life of the process.
 6. **PipeWire capture uses passive links** (`node.passive`), runs only while the chosen sink is `running`, is dropped
    after 1.5 s of a non-running sink and after 2 s of digital silence, and is probed for 350 ms every 4 s while the
    sink still reports `running` but only carries silence. Measured with a null sink: the sink goes idle and then

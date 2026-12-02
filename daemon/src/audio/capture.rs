@@ -62,14 +62,26 @@ impl Handle {
 impl Drop for Handle {
     fn drop(&mut self) {
         let _ = self.tx.send(Cmd::Quit);
+        // Never wait for the PipeWire thread here: the handle is dropped on the engine loop, which also answers
+        // Subscribe and sends every reading. A capture thread that can no longer be woken (seen when the process
+        // had run out of file descriptors) froze the whole daemon: no readings, Subscribe timed out, SIGTERM was
+        // ignored. A helper thread waits for it instead.
         if let Some(j) = self.join.take() {
-            let _ = j.join();
+            let _ = std::thread::Builder::new().name("deskpulse-pw-end".into()).spawn(move || {
+                let _ = j.join();
+            });
         }
     }
 }
 
-pub fn spawn(events: UnboundedSender<Event>) -> Handle {
-    let (tx, rx) = pw::channel::channel::<Cmd>();
+/// Start the capture thread. `None` when the process cannot start it right now (no file descriptor left for
+/// the command pipe, no thread): the caller tries again later instead of the whole daemon going down.
+pub fn spawn(events: UnboundedSender<Event>) -> Option<Handle> {
+    // pipewire-rs unwraps the result of pipe(2) in `channel()`.
+    let Ok((tx, rx)) = std::panic::catch_unwind(pw::channel::channel::<Cmd>) else {
+        tracing::warn!("could not create the PipeWire command channel");
+        return None;
+    };
     let join = std::thread::Builder::new()
         .name("deskpulse-pw".into())
         .spawn(move || match run(rx, events.clone()) {
@@ -82,9 +94,14 @@ pub fn spawn(events: UnboundedSender<Event>) -> Handle {
                 tracing::warn!("PipeWire thread ended: {e}");
                 let _ = events.send(Event::Unavailable(format!("{e}")));
             }
-        })
-        .expect("spawn pipewire thread");
-    Handle { tx, join: Some(join) }
+        });
+    match join {
+        Ok(j) => Some(Handle { tx, join: Some(j) }),
+        Err(e) => {
+            tracing::warn!("could not start the PipeWire thread: {e}");
+            None
+        }
+    }
 }
 
 type ProxyMap = Rc<RefCell<HashMap<u32, (Box<dyn ProxyT>, Box<dyn Listener>)>>>;
@@ -275,11 +292,12 @@ fn run(rx: pw::channel::Receiver<Cmd>, events: UnboundedSender<Event>) -> Result
     // Reconcile timer: start/stop streams based on sink state and silence.
     let active: Rc<RefCell<HashMap<String, Active>>> = Rc::new(RefCell::new(HashMap::new()));
     let cooldown: Rc<RefCell<HashMap<String, Instant>>> = Rc::new(RefCell::new(HashMap::new()));
+    let failures: RefCell<HashMap<String, u32>> = RefCell::new(HashMap::new());
     let core_t = core.clone();
     let sh_t = shared.clone();
     let ev_t = events.clone();
     let timer = mainloop.loop_().add_timer(move |_| {
-        reconcile(&core_t, &sh_t, &active, &cooldown, &ev_t);
+        reconcile(&core_t, &sh_t, &active, &cooldown, &failures, &ev_t);
     });
     timer.update_timer(Some(Duration::from_millis(200)), Some(Duration::from_millis(250)));
 
@@ -305,11 +323,17 @@ fn node_running(s: &Shared, kind: &str, name: Option<&str>) -> bool {
     }
 }
 
+/// Wait before a stream that could not be started is tried again: 2 s, doubling up to 30 s.
+pub fn start_retry_delay(failures: u32) -> Duration {
+    Duration::from_secs((1u64 << failures.clamp(1, 5)).min(30))
+}
+
 fn reconcile(
     core: &pw::core::CoreRc,
     shared: &Rc<RefCell<Shared>>,
     active: &Rc<RefCell<HashMap<String, Active>>>,
     cooldown: &Rc<RefCell<HashMap<String, Instant>>>,
+    failures: &RefCell<HashMap<String, u32>>,
     events: &UnboundedSender<Event>,
 ) {
     let now = Instant::now();
@@ -398,6 +422,7 @@ fn reconcile(
     }
 
     // Start wanted streams.
+    failures.borrow_mut().retain(|k, _| desired.iter().any(|d| &d.key == k));
     for d in &desired {
         if active.borrow().contains_key(&d.key) {
             continue;
@@ -443,10 +468,22 @@ fn reconcile(
         let bound_sink = if d.key == "default" { snapshot.0.clone() } else { None };
         match start_stream(core, d, monitor, target.as_deref(), probe, bound_sink, events) {
             Ok(a) => {
+                if failures.borrow_mut().remove(&d.key).is_some() {
+                    tracing::info!("capture {} started again", d.key);
+                }
                 active.borrow_mut().insert(d.key.clone(), a);
                 let _ = events.send(Event::Active(d.key.clone(), true));
             }
-            Err(e) => tracing::warn!("could not start capture {}: {e}", d.key),
+            Err(e) => {
+                // Not again on the next tick (four times a second): that flooded the journal for hours.
+                let mut f = failures.borrow_mut();
+                let n = f.entry(d.key.clone()).or_insert(0);
+                *n = n.saturating_add(1);
+                if *n == 1 || n.is_power_of_two() {
+                    tracing::warn!("could not start capture {} (attempt {n}): {e}", d.key);
+                }
+                cooldown.borrow_mut().insert(d.key.clone(), now + start_retry_delay(*n));
+            }
         }
     }
 }
@@ -587,4 +624,32 @@ fn start_stream(
         &mut params,
     )?;
     Ok(Active { stream, _listener: listener, stereo, silent_since, sounded, last_buffer, dead, started: Instant::now(), probe, monitor, bound_sink, idle_since: Cell::new(None) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{start_retry_delay, Cmd, Handle};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn dropping_the_handle_never_waits_for_a_stuck_capture_thread() {
+        // A capture thread that never reacts to Quit (it froze the daemon when the engine joined it).
+        let (tx, _rx) = pipewire::channel::channel::<Cmd>();
+        let (_keep, stuck) = std::sync::mpsc::channel::<()>();
+        let join = std::thread::spawn(move || {
+            let _ = stuck.recv_timeout(Duration::from_secs(30));
+        });
+        let h = Handle { tx, join: Some(join) };
+        let t = Instant::now();
+        drop(h);
+        assert!(t.elapsed() < Duration::from_secs(1), "drop waited {:?} for the capture thread", t.elapsed());
+    }
+
+    #[test]
+    fn failed_starts_back_off_instead_of_retrying_every_tick() {
+        let s = |n| start_retry_delay(n).as_secs();
+        assert_eq!([s(1), s(2), s(3), s(4), s(5), s(6), s(100)], [2, 4, 8, 16, 30, 30, 30]);
+        // Even a bogus zero never means "right away".
+        assert!(start_retry_delay(0) >= Duration::from_secs(2));
+    }
 }

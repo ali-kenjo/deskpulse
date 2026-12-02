@@ -54,6 +54,10 @@ With `DESKPULSE_DEV=1` the extension exposes `globalThis.__deskpulse` (layout, e
   then stays true forever. `onFrame` catches, and a watchdog restarts a loop that stopped drawing.
 * **Never touch a sleeping dGPU.** Read `/sys/bus/pci/devices/<addr>/power/runtime_status` first. NVML calls reset the
   autosuspend timer; see `collect/gpu.rs` for the idle back-off.
+* **Never dlopen/dlclose libnvidia-ml repeatedly.** Each load leaks an eventfd; `Nvml::init()` loads it and dropping
+  the handle unloads it. `collect/gpu.rs::pin_nvml_library` keeps it loaded. The leak once filled the 1024-fd limit
+  after ~2 h and every reading failed. Check `ls /proc/$(pgrep -x deskpulsed)/fd | wc -l` stays flat.
+* **Never join or block on the PipeWire thread from the engine loop** (`capture::Handle` drops without waiting).
 * **RAPL `energy_uj` is root-only** (Platypus). Power readings are an opt-in through `deskpulse-helper` (pkexec).
 * **`global.get_window_actors()` can be empty**; walk `global.window_group` (see `shellCompat.windowActors`).
 * **St CSS** supports one `box-shadow` only, and no `clip-path`. `background-image` is clipped by `border-radius`.

@@ -3,6 +3,23 @@
 All notable changes to Deskpulse. The format follows [Keep a Changelog](https://keepachangelog.com/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Widgets went blank after a few hours, only the clock kept working.** The daemon leaked one file descriptor
+  every ~8 s while the NVIDIA GPU was awake: libnvidia-ml opens an eventfd each time it is loaded and never closes
+  it, and the NVML handle was loaded and unloaded around every idle GPU poll (the capability check did the same).
+  After about two hours the daemon hit the limit of 1024 open files and every reading failed. The library is now
+  loaded once and kept; the descriptor count stays flat.
+- **The daemon could freeze for good**: dropping the audio capture waited for the PipeWire thread on the engine loop,
+  so a capture thread that could no longer be woken stopped all readings, made every Subscribe time out and made
+  the daemon ignore SIGTERM. The capture thread is now told to stop without waiting for it there, and a capture
+  thread that cannot be started is retried later instead of taking the daemon down.
+- A capture stream that failed to start was retried four times a second and logged each time (thousands of
+  "could not start capture" lines); it now backs off from 2 s to 30 s.
+- A failed NVML start (for example right after a resume) switched GPU readings off until the daemon restarted;
+  it is now tried again every minute and the capability report follows.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
