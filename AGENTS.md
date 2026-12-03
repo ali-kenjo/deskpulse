@@ -33,6 +33,7 @@ Everything that reads `/proc`, `/sys`, NVML or PipeWire lives in the daemon.
 | Throw-away nested shell | `HEADLESS=1 MOCK=1 DEVTOOLS=1 scripts/dev-shell.sh` (or without `HEADLESS` for a window) |
 | Screenshot test | set `SCRIPT=file.sh`; inside it use the devtools bus `local.deskpulse.Devtools` (`Screenshot`, `Eval`, and real pointer input: `Click`, `Press`, `Move`, `Release`) |
 | Shell regression test (real clicks: edit-mode buttons, drag, resize; visualizer recovery) | `make shell-test` (needs gnome-shell, not run in CI) |
+| Settings window: no empty row or label, English and German | `scripts/check-prefs-labels.sh` (part of `make test`; needs a display, skipped without one) |
 | Refresh translations | `make pot` |
 
 Wayland cannot reload the shell: a real-session test needs a log out and in. Use the nested shell for everything else.
@@ -60,6 +61,9 @@ With `DESKPULSE_DEV=1` the extension exposes `globalThis.__deskpulse` (layout, e
 * **Never join or block on the PipeWire thread from the engine loop** (`capture::Handle` drops without waiting).
 * **RAPL `energy_uj` is root-only** (Platypus). Power readings are an opt-in through `deskpulse-helper` (pkexec).
 * **`global.get_window_actors()` can be empty**; walk `global.window_group` (see `shellCompat.windowActors`).
+* **Adwaita reads row titles, subtitles and group titles as Pango markup.** A bare `&` or `<` leaves the label
+  EMPTY ("Time & Date" and twelve other rows were blank). In `prefs.ts` make rows with `plain()` and groups with
+  `mkGroup()`. GJS does not apply construct properties in the order written, so `{use_markup: false, title}` is not enough.
 * **St CSS** supports one `box-shadow` only, and no `clip-path`. `background-image` is clipped by `border-radius`.
 * **`St.DrawingArea.get_surface_size()` works only inside `repaint`.** Use the allocation box elsewhere.
 * **BinLayout alignment needs `x_expand`/`y_expand`** on the child.

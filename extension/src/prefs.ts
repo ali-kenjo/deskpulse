@@ -186,10 +186,28 @@ const ALERT_DEFAULTS: Record<string, {threshold: number; duration_s: number; hys
 };
 
 // ------------------------------------------------------------------ helpers
+//
+// Adwaita reads row titles, subtitles and group titles as Pango markup. A bare “&” or “<” (as in “Time & Date”)
+// fails to parse and the label stays EMPTY. Every row gets its texts through plain(), which turns markup off first
+// (GJS does not apply construct properties in the order written, so `{use_markup: false, title}` is not enough).
+// Group texts, which have no such switch, are escaped by mkGroup(). extension/tests/prefs-labels.js checks it all.
+
+function plain<T extends Adw.PreferencesRow>(row: T, title: string, subtitle?: string): T {
+    row.use_markup = false;
+    row.title = title;
+    if (subtitle) (row as unknown as {subtitle: string}).subtitle = subtitle;
+    return row;
+}
+
+function mkGroup(title?: string, description?: string): Adw.PreferencesGroup {
+    const g = new Adw.PreferencesGroup();
+    if (title) g.title = GLib.markup_escape_text(title, -1);
+    if (description) g.description = GLib.markup_escape_text(description, -1);
+    return g;
+}
 
 function mkChoiceRow(title: string, subtitle: string | undefined, items: Choice[], current: string, onChange: (v: string) => void): Adw.ComboRow {
-    const row = new Adw.ComboRow({title: _(title), model: Gtk.StringList.new(items.map(i => _(i[1])))});
-    if (subtitle) row.subtitle = _(subtitle);
+    const row = plain(new Adw.ComboRow({model: Gtk.StringList.new(items.map(i => _(i[1])))}), _(title), subtitle && _(subtitle));
     const idx = Math.max(0, items.findIndex(i => i[0] === current));
     row.selected = idx;
     row.connect('notify::selected', () => {
@@ -201,33 +219,29 @@ function mkChoiceRow(title: string, subtitle: string | undefined, items: Choice[
 
 function mkSpin(title: string, subtitle: string | undefined, value: number, min: number, max: number, step: number, onChange: (v: number) => void): Adw.SpinRow {
     const digits = step < 1 ? 1 : 0;
-    const row = new Adw.SpinRow({
-        title: _(title),
+    const row = plain(new Adw.SpinRow({
         adjustment: new Gtk.Adjustment({lower: min, upper: max, step_increment: step, page_increment: step * 10, value}),
         digits,
-    });
-    if (subtitle) row.subtitle = _(subtitle);
+    }), _(title), subtitle && _(subtitle));
     row.connect('notify::value', () => onChange(row.value));
     return row;
 }
 
 function mkSwitch(title: string, subtitle: string | undefined, active: boolean, onChange: (v: boolean) => void): Adw.SwitchRow {
-    const row = new Adw.SwitchRow({title: _(title), active});
-    if (subtitle) row.subtitle = _(subtitle);
+    const row = plain(new Adw.SwitchRow({active}), _(title), subtitle && _(subtitle));
     row.connect('notify::active', () => onChange(row.active));
     return row;
 }
 
 function mkEntry(title: string, text: string, onChange: (v: string) => void, subtitle?: string): Adw.EntryRow {
-    const row = new Adw.EntryRow({title: _(title), text, show_apply_button: true});
+    const row = plain(new Adw.EntryRow({text, show_apply_button: true}), _(title));
     row.connect('apply', () => onChange(row.text));
     if (subtitle) row.tooltip_text = _(subtitle);
     return row;
 }
 
 function actionRow(title: string, subtitle: string | undefined, button: string, cb: (b: Gtk.Button) => void): Adw.ActionRow {
-    const row = new Adw.ActionRow({title: _(title)});
-    if (subtitle) row.subtitle = _(subtitle);
+    const row = plain(new Adw.ActionRow(), _(title), subtitle && _(subtitle));
     const b = new Gtk.Button({label: _(button), valign: Gtk.Align.CENTER});
     b.connect('clicked', () => cb(b));
     row.add_suffix(b);
@@ -374,7 +388,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
 
     private generalPage(prefs: Prefs): Adw.PreferencesPage {
         const page = this.page('general', 'General', 'preferences-system-symbolic');
-        const look = new Adw.PreferencesGroup({title: _('Look & Transparency')});
+        const look = mkGroup(_('Look & Transparency'));
 
         let syncing = false;
         const matchPreset = (): string => {
@@ -441,19 +455,19 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         look.add(mkSpin('Global scale (%)', undefined, prefs.int('scale'), 75, 200, 5, v => prefs.gs.set_int('scale', Math.round(v))));
         page.add(look);
 
-        const units = new Adw.PreferencesGroup({title: _('Units')});
+        const units = mkGroup(_('Units'));
         units.add(mkChoiceRow('Temperature', undefined, [['c', '°C'], ['f', '°F']], prefs.str('temperature-unit'), v => prefs.setStr('temperature-unit', v)));
         units.add(mkChoiceRow('Network speed', undefined, [['bytes', 'Bytes per second'], ['bits', 'Bits per second']], prefs.str('network-units'), v => prefs.setStr('network-units', v)));
         page.add(units);
 
-        const poll = new Adw.PreferencesGroup({title: _('Polling'), description: _('How often data is read. Slower polling saves power.')});
+        const poll = mkGroup(_('Polling'), _('How often data is read. Slower polling saves power.'));
         const modeRow = mkChoiceRow('Mode', 'Automatic polls every second and slows down on battery.', [['auto', 'Automatic (battery saver)'], ['normal', 'Normal (1 s)'], ['custom', 'Custom']], prefs.str('poll-mode'), v => prefs.setStr('poll-mode', v));
         poll.add(modeRow);
         poll.add(mkSpin('Custom interval (ms)', undefined, prefs.int('poll-custom-ms'), 250, 60000, 250, v => prefs.gs.set_int('poll-custom-ms', Math.round(v))));
         poll.add(mkSwitch('Pause while locked', 'When off, data keeps updating on the lock screen (it is not shown there).', prefs.bool('pause-while-locked'), v => prefs.setBool('pause-while-locked', v)));
         page.add(poll);
 
-        const io = new Adw.PreferencesGroup({title: _('Settings backup')});
+        const io = mkGroup(_('Settings backup'));
         io.add(actionRow('Export settings', 'Save all settings and the widget layout to a JSON file.', 'Export…', b => void this.exportSettings(prefs, b)));
         io.add(actionRow('Import settings', 'Load a file saved with Export.', 'Import…', b => void this.importSettings(prefs, b)));
         page.add(io);
@@ -512,13 +526,13 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
 
     private layoutPage(prefs: Prefs): Adw.PreferencesPage {
         const page = this.page('layout', 'Layout', 'view-grid-symbolic');
-        const g = new Adw.PreferencesGroup({title: _('Arranging widgets')});
+        const g = mkGroup(_('Arranging widgets'));
         g.add(actionRow('Edit layout', 'Drag, resize, rotate visualizers, add and remove widgets right on the desktop.', 'Start editing', () => prefs.setBool('edit-mode', true)));
         g.add(mkEntry('Edit-mode shortcut', prefs.gs.get_strv('edit-shortcut')[0] ?? '', v => prefs.gs.set_strv('edit-shortcut', v ? [v] : []), 'For example <Super><Alt>w'));
         g.add(mkSpin('Snap grid (px)', undefined, prefs.int('grid-size'), 4, 32, 2, v => prefs.gs.set_int('grid-size', Math.round(v))));
         g.add(mkChoiceRow('Click on a locked widget', '“Click-through” lets desktop clicks pass straight through widgets.', [['none', 'Click-through (non-clickable)'], ['expand', 'Expands extra details']], prefs.str('click-action'), v => prefs.setStr('click-action', v)));
         page.add(g);
-        const r = new Adw.PreferencesGroup({title: _('Reset')});
+        const r = mkGroup(_('Reset'));
         r.add(actionRow('Reset layout', 'Remove all widgets from this monitor setup and place the default set again.', 'Reset', () => {
             const f = prefs.readLayout();
             if (f.last) delete f.setups[f.last];
@@ -531,16 +545,16 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
     private widgetPage(type: WidgetType, editor: LayoutEditor, focusId: string): Adw.PreferencesPage {
         const page = this.page(`widget-${type}`, TYPE_TITLES[type], TYPE_ICONS[type]);
         const recs = editor.records().filter(r => r.type === type);
-        const group = new Adw.PreferencesGroup({
-            title: _(TYPE_TITLES[type]),
-            description: recs.length ? _('Each widget of this kind has its own settings.') : _('There is no widget of this kind on the desktop. Start editing the layout to add one.'),
-        });
+        const group = mkGroup(
+            _(TYPE_TITLES[type]),
+            recs.length ? _('Each widget of this kind has its own settings.') : _('There is no widget of this kind on the desktop. Start editing the layout to add one.'),
+        );
         recs.forEach((rec, i) => {
-            const exp = new Adw.ExpanderRow({
-                title: `${_(TYPE_TITLES[type])} ${recs.length > 1 ? i + 1 : ''}`.trim(),
-                subtitle: rec.id,
-                expanded: rec.id === focusId || recs.length === 1,
-            });
+            const exp = plain(
+                new Adw.ExpanderRow({expanded: rec.id === focusId || recs.length === 1}),
+                `${_(TYPE_TITLES[type])} ${recs.length > 1 ? i + 1 : ''}`.trim(),
+                rec.id,
+            );
             if (type === 'visualizer') this.addVisualizerControls(exp, rec, editor);
             for (const spec of [...OPTIONS[type], ...COMMON]) {
                 const cur = rec.opts[spec.key] ?? spec.def;
@@ -579,10 +593,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         let curVariants = VARIANTS_BY_DESIGN[curDesign] as Choice[];
         let updatingVariant = false;
 
-        const variantRow = new Adw.ComboRow({
-            title: _('Variant'),
-            model: Gtk.StringList.new(curVariants.map(c => _(c[1]))),
-        });
+        const variantRow = plain(new Adw.ComboRow({model: Gtk.StringList.new(curVariants.map(c => _(c[1])))}), _('Variant'));
         const setVariantModel = (design: string, selectedKey: string) => {
             updatingVariant = true;
             curVariants = VARIANTS_BY_DESIGN[design] ?? (VARIANTS_BY_DESIGN['pillars'] as Choice[]);
@@ -636,11 +647,11 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
 
     private audioPage(prefs: Prefs): Adw.PreferencesPage {
         const page = this.page('audio', 'Audio', 'audio-speakers-symbolic');
-        const g = new Adw.PreferencesGroup({title: _('Sound visualizer defaults'), description: _('Used by new visualizers; each widget can override them.')});
+        const g = mkGroup(_('Sound visualizer defaults'), _('Used by new visualizers; each widget can override them.'));
         g.add(mkChoiceRow('Default design', undefined, VIZ_DESIGNS, prefs.str('audio-default-style'), v => prefs.setStr('audio-default-style', v)));
         g.add(mkSpin('Sensitivity (0 = automatic)', undefined, prefs.dbl('audio-sensitivity'), 0, 8, 0.1, v => prefs.gs.set_double('audio-sensitivity', v)));
         g.add(mkChoiceRow('Frame-rate cap', 'At most 30 fps on battery. Higher frame rates use more GNOME Shell CPU.', [['15', '15 fps (lightest)'], ['30', '30 fps'], ['60', '60 fps (heaviest)']], String(prefs.int('audio-fps')), v => prefs.gs.set_int('audio-fps', Number(v))));
-        const sourceRow = new Adw.ComboRow({title: _('Audio source'), subtitle: _('Output devices are monitored while they play; inputs use the microphone.')});
+        const sourceRow = plain(new Adw.ComboRow(), _('Audio source'), _('Output devices are monitored while they play; inputs use the microphone.'));
         const sources: Choice[] = [['default', _('Default output')]];
         const savedSource = prefs.str('audio-source');
         let syncingSource = false;
@@ -666,7 +677,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         });
         g.add(sourceRow);
         page.add(g);
-        const m = new Adw.PreferencesGroup({title: _('Now playing')});
+        const m = mkGroup(_('Now playing'));
         m.add(mkSwitch('Show now playing', 'Title, artist, album and playback progress from media players.', prefs.bool('media-enabled'), v => prefs.setBool('media-enabled', v)));
         m.add(mkSwitch('Download album art from the internet', 'When a player gives an https address for the cover, fetch and cache it. Local covers always work.', prefs.bool('fetch-remote-art'), v => prefs.setBool('fetch-remote-art', v)));
         page.add(m);
@@ -675,7 +686,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
 
     private networkPage(prefs: Prefs): Adw.PreferencesPage {
         const page = this.page('network', 'Network', 'network-wireless-symbolic');
-        const g = new Adw.PreferencesGroup({title: _('Connection')});
+        const g = mkGroup(_('Connection'));
         const ifaces: Choice[] = [['auto', 'Automatic (default route)']];
         try {
             const dir = Gio.File.new_for_path('/sys/class/net');
@@ -693,11 +704,11 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         g.add(mkChoiceRow('Interface', undefined, ifaces, savedIface, v => prefs.setStr('net-interface', v)));
         g.add(mkEntry('Latency host', prefs.str('ping-host'), v => prefs.setStr('ping-host', v), 'Host or address probed for latency'));
         page.add(g);
-        const ip = new Adw.PreferencesGroup({title: _('Public IP address'), description: _('Off by default. When on, the lookup service learns your public address.')});
+        const ip = mkGroup(_('Public IP address'), _('Off by default. When on, the lookup service learns your public address.'));
         ip.add(mkSwitch('Look up public IP', undefined, prefs.bool('public-ip'), v => prefs.setBool('public-ip', v)));
         ip.add(mkEntry('Lookup service (https)', prefs.str('public-ip-url'), v => prefs.setStr('public-ip-url', v)));
         page.add(ip);
-        const u = new Adw.PreferencesGroup({title: _('Data usage')});
+        const u = mkGroup(_('Data usage'));
         u.add(mkSwitch('Keep daily and monthly totals', 'Stored in ~/.local/state/deskpulse/', prefs.bool('usage-enabled'), v => prefs.setBool('usage-enabled', v)));
         u.add(mkSpin('Monthly cycle starts on day', undefined, prefs.int('usage-cycle-day'), 1, 28, 1, v => prefs.gs.set_int('usage-cycle-day', Math.round(v))));
         let armed = 0;
@@ -728,7 +739,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
 
     private alertsPage(prefs: Prefs): Adw.PreferencesPage {
         const page = this.page('alerts', 'Alerts', 'preferences-system-notifications-symbolic');
-        const g = new Adw.PreferencesGroup({title: _('Notifications')});
+        const g = mkGroup(_('Notifications'));
         g.add(mkSwitch('Show alert notifications', 'The same limits colour the widgets yellow and red.', prefs.bool('alerts-enabled'), v => prefs.setBool('alerts-enabled', v)));
         page.add(g);
         let rules: Record<string, Record<string, number | boolean>> = {};
@@ -738,11 +749,11 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
             rules = {};
         }
         const save = () => prefs.setStr('alert-rules-json', JSON.stringify(rules));
-        const rg = new Adw.PreferencesGroup({title: _('Rules'), description: _('Each rule fires once when its value stays above the limit for the duration, then waits for the cooldown. Limit 0 means: the sensor’s own limit minus 10 °C (90 °C if none).')});
+        const rg = mkGroup(_('Rules'), _('Each rule fires once when its value stays above the limit for the duration, then waits for the cooldown. Limit 0 means: the sensor’s own limit minus 10 °C (90 °C if none).'));
         for (const r of ALERT_RULES) {
             const def = ALERT_DEFAULTS[r.key] ?? {threshold: 0, duration_s: 10, hysteresis: 5, cooldown_s: 300};
             const cur = {...def, enabled: true, ...(rules[r.key] ?? {})} as Record<string, number | boolean>;
-            const exp = new Adw.ExpanderRow({title: _(r.label), show_enable_switch: true, enable_expansion: !!cur['enabled']});
+            const exp = plain(new Adw.ExpanderRow({show_enable_switch: true, enable_expansion: !!cur['enabled']}), _(r.label));
             exp.connect('notify::enable-expansion', () => {
                 rules[r.key] = {...cur, ...(rules[r.key] ?? {}), enabled: exp.enable_expansion};
                 save();
@@ -763,10 +774,10 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
 
     private privacyPage(prefs: Prefs): Adw.PreferencesPage {
         const page = this.page('privacy', 'Privacy', 'security-high-symbolic');
-        const g = new Adw.PreferencesGroup({
-            title: _('Privacy'),
-            description: _('Deskpulse sends no telemetry. The only network requests are the optional public-IP lookup and album-art addresses given by your media player; both can be switched off.'),
-        });
+        const g = mkGroup(
+            _('Privacy'),
+            _('Deskpulse sends no telemetry. The only network requests are the optional public-IP lookup and album-art addresses given by your media player; both can be switched off.'),
+        );
         g.add(mkSwitch('Privacy mode', 'Hides serial numbers, MAC addresses, IP addresses and the Wi-Fi name. Handy for screenshots.', prefs.privacy, v => prefs.setBool('privacy-mode', v)));
         page.add(g);
         return page;
@@ -774,8 +785,8 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
 
     private diagnosticsPage(prefs: Prefs, window: Adw.PreferencesWindow): Adw.PreferencesPage {
         const page = this.page('diagnostics', 'Diagnostics', 'utilities-terminal-symbolic');
-        const status = new Adw.PreferencesGroup({title: _('Daemon')});
-        const statusRow = new Adw.ActionRow({title: _('deskpulsed'), subtitle: _('Checking…')});
+        const status = mkGroup(_('Daemon'));
+        const statusRow = plain(new Adw.ActionRow(), _('deskpulsed'), _('Checking…'));
         const restart = new Gtk.Button({label: _('Restart'), valign: Gtk.Align.CENTER});
         statusRow.add_suffix(restart);
         status.add(statusRow);
@@ -811,9 +822,9 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         refreshStatus();
         page.add(status);
 
-        const optional = new Adw.PreferencesGroup({title: _('Optional features that need your password')});
-        const msg = new Adw.ActionRow({title: _('Result'), subtitle: _('Nothing requested yet')});
-        const caps = new Adw.PreferencesGroup({title: _('What was detected'), description: _('Features that are not available show the reason and how to fix it.')});
+        const optional = mkGroup(_('Optional features that need your password'));
+        const msg = plain(new Adw.ActionRow(), _('Result'), _('Nothing requested yet'));
+        const caps = mkGroup(_('What was detected'), _('Features that are not available show the reason and how to fix it.'));
         const capRows: Adw.ActionRow[] = [];
         const loadCaps = () => {
             if (this._closed) return;
@@ -824,14 +835,14 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
                 const d = r.get_child_value(0).recursiveUnpack() as Record<string, string>;
                 const list = Object.values(d).map(v => JSON.parse(v) as {label: string; available: boolean; reason?: string; hint?: string}).sort((a, b) => Number(a.available) - Number(b.available) || a.label.localeCompare(b.label));
                 for (const c of list) {
-                    const row = new Adw.ActionRow({title: c.label, subtitle: c.available ? _('Available') : `${c.reason ?? ''}${c.hint ? `\n${c.hint}` : ''}`});
+                    const row = plain(new Adw.ActionRow(), c.label, c.available ? _('Available') : `${c.reason ?? ''}${c.hint ? `\n${c.hint}` : ''}`);
                     row.add_prefix(new Gtk.Image({icon_name: c.available ? 'emblem-ok-symbolic' : 'dialog-warning-symbolic'}));
                     caps.add(row);
                     capRows.push(row);
                 }
             }).catch(() => {
                 if (this._closed) return;
-                const row = new Adw.ActionRow({title: _('The daemon is not running'), subtitle: _('Capabilities appear once deskpulsed is started.')});
+                const row = plain(new Adw.ActionRow(), _('The daemon is not running'), _('Capabilities appear once deskpulsed is started.'));
                 caps.add(row);
                 capRows.push(row);
             });
@@ -862,7 +873,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         caps.set_header_suffix(reload);
         page.add(caps);
 
-        const dbg = new Adw.PreferencesGroup({title: _('Support')});
+        const dbg = mkGroup(_('Support'));
         dbg.add(actionRow('Copy debug info', 'Copies the capability report and versions for a bug report.', 'Copy', b => {
             void daemonCall('GetCapabilities', null, '(a{sv})', 15000, this._cancel).then(r => {
                 if (this._closed) return;
@@ -882,11 +893,11 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
 
     private aboutPage(): Adw.PreferencesPage {
         const page = this.page('about', 'About', 'help-about-symbolic');
-        const g = new Adw.PreferencesGroup();
-        g.add(new Adw.ActionRow({title: _('Deskpulse'), subtitle: `${_('Version')} ${String(this.metadata['version-name'] ?? '')}`}));
-        g.add(new Adw.ActionRow({title: _('Author'), subtitle: 'Ali Kenjo'}));
-        g.add(new Adw.ActionRow({title: _('License'), subtitle: 'GPL-3.0-or-later'}));
-        const link = new Adw.ActionRow({title: _('Source code and bug reports'), subtitle: 'https://github.com/ali-kenjo/deskpulse', activatable: true});
+        const g = mkGroup();
+        g.add(plain(new Adw.ActionRow(), _('Deskpulse'), `${_('Version')} ${String(this.metadata['version-name'] ?? '')}`));
+        g.add(plain(new Adw.ActionRow(), _('Author'), 'Ali Kenjo'));
+        g.add(plain(new Adw.ActionRow(), _('License'), 'GPL-3.0-or-later'));
+        const link = plain(new Adw.ActionRow({activatable: true}), _('Source code and bug reports'), 'https://github.com/ali-kenjo/deskpulse');
         link.connect('activated', () => Gtk.show_uri(null, 'https://github.com/ali-kenjo/deskpulse', Gdk.CURRENT_TIME));
         g.add(link);
         page.add(g);

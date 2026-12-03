@@ -3,6 +3,23 @@
 All notable changes to Deskpulse. The format follows [Keep a Changelog](https://keepachangelog.com/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Time & Date widget redesigned.** On wide cards the clock sits on the left and a full-height month calendar on
+  the right; narrow, tall cards put the calendar under the clock. The calendar has straight columns, a round
+  marker for today, the month and year above it, dimmed weekends and faint days of the neighbouring months, and
+  always six rows so the card keeps its shape. Seconds and AM/PM are drawn smaller on the same baseline, the time
+  is sized to fit the card, the analog face is larger with minute ticks, and world clocks mark a different day
+  with +1/−1. The expanded view shows only the clock on top of its bigger calendar (which gained a Today button)
+  and lists each world clock's offset. The week number is translated (German: "KW 49").
+
+### Fixed
+- **Empty rows in the settings window**: every title with an `&` was blank, among them the Time & Date page and
+  widget, "Look & Transparency", the CPU "load, uptime, governor & process counts" row, two RAM rows, a GPU row,
+  all three network rows and two visualizer subtitles. Adwaita read them as markup; markup is now off for every
+  row. `make test` opens the real settings window in English and German and fails on any empty label.
+
 ## [0.2.1] - 2026-12-02
 
 ### Fixed

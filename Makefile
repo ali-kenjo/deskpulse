@@ -16,7 +16,7 @@ EXT_DEB     := $(DEB_DIR)$(PREFIX)/share/gnome-shell/extensions/$(UUID)
 
 help:
 	@echo "build          build the daemon (release) and the extension"
-	@echo "test           Rust tests, daemon integration tests, extension type check & unit tests"
+	@echo "test           Rust tests, daemon integration tests, extension type check & unit tests, settings labels"
 	@echo "shell-test     real-click regression test in a headless nested GNOME Shell (needs gnome-shell)"
 	@echo "lint           version check, clippy, tsc, eslint and shellcheck (no warnings allowed)"
 	@echo "check-versions verify Cargo.toml, package.json and metadata.json versions match"
@@ -40,9 +40,10 @@ extension/node_modules: extension/package.json extension/package-lock.json
 	cd extension && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 	@touch $@
 
-test: daemon-test extension
+test: daemon-test extension locale
 	cd extension && npx tsc --noEmit
 	node --test extension/tests/unit.mjs
+	scripts/check-prefs-labels.sh
 
 daemon-test:
 	cd daemon && cargo test --locked

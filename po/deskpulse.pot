@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: deskpulse 0.2.1\n"
 "Report-Msgid-Bugs-To: https://github.com/ali-kenjo/deskpulse/issues\n"
-"POT-Creation-Date: 2026-11-30 00:30+0100\n"
+"POT-Creation-Date: 2026-12-03 22:54+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -29,7 +29,7 @@ msgstr ""
 msgid "Reset layout"
 msgstr ""
 
-#: extension/src/edit.ts:314 extension/src/prefs.ts:719
+#: extension/src/edit.ts:314 extension/src/prefs.ts:730
 msgid "Done"
 msgstr ""
 
@@ -43,248 +43,254 @@ msgid ""
 "arrange them, or open Settings from the Extensions app to customise them."
 msgstr ""
 
-#: extension/src/prefs.ts:377
+#: extension/src/prefs.ts:391
 msgid "Look & Transparency"
 msgstr ""
 
-#: extension/src/prefs.ts:444
+#: extension/src/prefs.ts:458
 msgid "Units"
 msgstr ""
 
-#: extension/src/prefs.ts:449
+#: extension/src/prefs.ts:463
 msgid "Polling"
 msgstr ""
 
-#: extension/src/prefs.ts:449
+#: extension/src/prefs.ts:463
 msgid "How often data is read. Slower polling saves power."
 msgstr ""
 
-#: extension/src/prefs.ts:456
+#: extension/src/prefs.ts:470
 msgid "Settings backup"
 msgstr ""
 
-#: extension/src/prefs.ts:464
+#: extension/src/prefs.ts:478
 msgid "Export Deskpulse settings"
 msgstr ""
 
-#: extension/src/prefs.ts:485
+#: extension/src/prefs.ts:499
 msgid "Import Deskpulse settings"
 msgstr ""
 
-#: extension/src/prefs.ts:515
+#: extension/src/prefs.ts:529
 msgid "Arranging widgets"
 msgstr ""
 
-#: extension/src/prefs.ts:521 extension/src/prefs.ts:710
+#: extension/src/prefs.ts:535 extension/src/prefs.ts:721
 msgid "Reset"
 msgstr ""
 
-#: extension/src/prefs.ts:536
+#: extension/src/prefs.ts:550
 msgid "Each widget of this kind has its own settings."
 msgstr ""
 
-#: extension/src/prefs.ts:536
+#: extension/src/prefs.ts:550
 msgid ""
 "There is no widget of this kind on the desktop. Start editing the layout to "
 "add one."
 msgstr ""
 
-#: extension/src/prefs.ts:583
+#: extension/src/prefs.ts:596
 msgid "Variant"
 msgstr ""
 
-#: extension/src/prefs.ts:639
+#: extension/src/prefs.ts:650
 msgid "Sound visualizer defaults"
 msgstr ""
 
-#: extension/src/prefs.ts:639
+#: extension/src/prefs.ts:650
 msgid "Used by new visualizers; each widget can override them."
 msgstr ""
 
-#: extension/src/prefs.ts:643
+#: extension/src/prefs.ts:654
 msgid "Audio source"
 msgstr ""
 
-#: extension/src/prefs.ts:643
+#: extension/src/prefs.ts:654
 msgid ""
 "Output devices are monitored while they play; inputs use the microphone."
 msgstr ""
 
-#: extension/src/prefs.ts:644 extension/src/prefs.ts:647
+#: extension/src/prefs.ts:655 extension/src/prefs.ts:658
 msgid "Default output"
 msgstr ""
 
-#: extension/src/prefs.ts:669
+#: extension/src/prefs.ts:680
 msgid "Now playing"
 msgstr ""
 
-#: extension/src/prefs.ts:678
+#: extension/src/prefs.ts:689
 msgid "Connection"
 msgstr ""
 
-#: extension/src/prefs.ts:696
+#: extension/src/prefs.ts:707
 msgid "Public IP address"
 msgstr ""
 
-#: extension/src/prefs.ts:696
+#: extension/src/prefs.ts:707
 msgid "Off by default. When on, the lookup service learns your public address."
 msgstr ""
 
-#: extension/src/prefs.ts:700 extension/src/widgets/network.ts:179
+#: extension/src/prefs.ts:711 extension/src/widgets/network.ts:179
 msgid "Data usage"
 msgstr ""
 
-#: extension/src/prefs.ts:706
+#: extension/src/prefs.ts:717
 msgid "Click again to erase"
 msgstr ""
 
-#: extension/src/prefs.ts:722 extension/src/prefs.ts:874
+#: extension/src/prefs.ts:733 extension/src/prefs.ts:885
 msgid "Daemon not running"
 msgstr ""
 
-#: extension/src/prefs.ts:731
+#: extension/src/prefs.ts:742
 msgid "Notifications"
 msgstr ""
 
-#: extension/src/prefs.ts:741
+#: extension/src/prefs.ts:752
 msgid "Rules"
 msgstr ""
 
-#: extension/src/prefs.ts:741
+#: extension/src/prefs.ts:752
 msgid ""
 "Each rule fires once when its value stays above the limit for the duration, "
 "then waits for the cooldown. Limit 0 means: the sensor’s own limit minus 10 "
 "°C (90 °C if none)."
 msgstr ""
 
-#: extension/src/prefs.ts:767
+#: extension/src/prefs.ts:778
 msgid "Privacy"
 msgstr ""
 
-#: extension/src/prefs.ts:768
+#: extension/src/prefs.ts:779
 msgid ""
 "Deskpulse sends no telemetry. The only network requests are the optional "
 "public-IP lookup and album-art addresses given by your media player; both "
 "can be switched off."
 msgstr ""
 
-#: extension/src/prefs.ts:777
+#: extension/src/prefs.ts:788
 msgid "Daemon"
 msgstr ""
 
-#: extension/src/prefs.ts:778
+#: extension/src/prefs.ts:789
 msgid "deskpulsed"
 msgstr ""
 
-#: extension/src/prefs.ts:778
+#: extension/src/prefs.ts:789
 msgid "Checking…"
 msgstr ""
 
-#: extension/src/prefs.ts:779
+#: extension/src/prefs.ts:790
 msgid "Restart"
 msgstr ""
 
-#: extension/src/prefs.ts:785
+#: extension/src/prefs.ts:796
 msgid "Running"
 msgstr ""
 
-#: extension/src/prefs.ts:788
+#: extension/src/prefs.ts:799
 msgid "Not running. It starts when the extension asks for data."
 msgstr ""
 
-#: extension/src/prefs.ts:814
+#: extension/src/prefs.ts:825
 msgid "Optional features that need your password"
 msgstr ""
 
-#: extension/src/prefs.ts:815
+#: extension/src/prefs.ts:826
 msgid "Result"
 msgstr ""
 
-#: extension/src/prefs.ts:815
+#: extension/src/prefs.ts:826
 msgid "Nothing requested yet"
 msgstr ""
 
-#: extension/src/prefs.ts:816
+#: extension/src/prefs.ts:827
 msgid "What was detected"
 msgstr ""
 
-#: extension/src/prefs.ts:816
+#: extension/src/prefs.ts:827
 msgid "Features that are not available show the reason and how to fix it."
 msgstr ""
 
-#: extension/src/prefs.ts:827 extension/src/widgets/ram.ts:93
+#: extension/src/prefs.ts:838 extension/src/widgets/ram.ts:93
 #: extension/src/widgets/ram.ts:142
 msgid "Available"
 msgstr ""
 
-#: extension/src/prefs.ts:834
+#: extension/src/prefs.ts:845
 msgid "The daemon is not running"
 msgstr ""
 
-#: extension/src/prefs.ts:834
+#: extension/src/prefs.ts:845
 msgid "Capabilities appear once deskpulsed is started."
 msgstr ""
 
-#: extension/src/prefs.ts:840 extension/src/widgets/ram.ts:272
+#: extension/src/prefs.ts:851 extension/src/widgets/ram.ts:272
 msgid "Waiting for authentication…"
 msgstr ""
 
-#: extension/src/prefs.ts:860
+#: extension/src/prefs.ts:871
 msgid "Refresh"
 msgstr ""
 
-#: extension/src/prefs.ts:865
+#: extension/src/prefs.ts:876
 msgid "Support"
 msgstr ""
 
-#: extension/src/prefs.ts:872
+#: extension/src/prefs.ts:883
 msgid "Copied"
 msgstr ""
 
-#: extension/src/prefs.ts:886
+#: extension/src/prefs.ts:897
 msgid "Deskpulse"
 msgstr ""
 
-#: extension/src/prefs.ts:886
+#: extension/src/prefs.ts:897
 msgid "Version"
 msgstr ""
 
-#: extension/src/prefs.ts:887
+#: extension/src/prefs.ts:898
 msgid "Author"
 msgstr ""
 
-#: extension/src/prefs.ts:888
+#: extension/src/prefs.ts:899
 msgid "License"
 msgstr ""
 
-#: extension/src/prefs.ts:889
+#: extension/src/prefs.ts:900
 msgid "Source code and bug reports"
 msgstr ""
 
-#: extension/src/widgets/clock.ts:55
+#: extension/src/widgets/clock.ts:113
 msgid "Time & Date"
 msgstr ""
 
-#: extension/src/widgets/clock.ts:197
+#: extension/src/widgets/clock.ts:353 extension/src/widgets/clock.ts:567
+#: extension/src/widgets/network.ts:276
+msgid "Today"
+msgstr ""
+
+#: extension/src/widgets/clock.ts:366
 msgid "World clocks"
 msgstr ""
 
-#: extension/src/widgets/clock.ts:357
+#: extension/src/widgets/clock.ts:559
 msgid ""
 "No world clocks. Add cities in GNOME Clocks or list time zones in this "
 "widget’s settings."
 msgstr ""
 
-#: extension/src/widgets/clock.ts:366 extension/src/widgets/network.ts:276
-msgid "Today"
-msgstr ""
-
-#: extension/src/widgets/clock.ts:366
+#: extension/src/widgets/clock.ts:567
 msgid "Tomorrow"
 msgstr ""
 
-#: extension/src/widgets/clock.ts:366
+#: extension/src/widgets/clock.ts:567
 msgid "Yesterday"
+msgstr ""
+
+#: extension/src/widgets/clock.ts:596
+#, javascript-format
+msgid "W%d"
 msgstr ""
 
 #: extension/src/widgets/cpu.ts:42

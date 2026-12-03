@@ -176,6 +176,10 @@ msgstr "Morgen"
 msgid "Yesterday"
 msgstr "Gestern"
 
+#, javascript-format
+msgid "W%d"
+msgstr "KW %d"
+
 msgid "Week"
 msgstr "Woche"
 

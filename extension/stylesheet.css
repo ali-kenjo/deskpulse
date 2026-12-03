@@ -22,6 +22,13 @@
 .dp-light .dp-stat-key { color: rgba(255,255,255,0.56); }
 .dp-dark .dp-stat-key { color: rgba(18,18,23,0.56); }
 .dp-stat-val { font-size: 8.5pt; font-weight: 600; font-feature-settings: "tnum"; }
+/* Time & Date */
+.dp-clock-time { font-weight: 700; font-feature-settings: "tnum"; }
+.dp-clock-day { font-size: 11pt; font-weight: 600; }
+.dp-cal-month { font-size: 8.5pt; font-weight: 700; letter-spacing: 0.2px; }
+.dp-cal-wd { font-size: 7pt; font-weight: 700; }
+.dp-light .dp-cal-out { color: rgba(255,255,255,0.3); }
+.dp-dark .dp-cal-out { color: rgba(18,18,23,0.3); }
 .dp-section { margin-top: 5px; padding-top: 5px; border-top-width: 1px; }
 .dp-light .dp-section { border-color: rgba(255,255,255,0.1); }
 .dp-dark .dp-section { border-color: rgba(18,18,23,0.09); }
