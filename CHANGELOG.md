@@ -3,7 +3,7 @@
 All notable changes to Deskpulse. The format follows [Keep a Changelog](https://keepachangelog.com/), versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-03
 
 ### Changed
 - **Time & Date widget redesigned.** On wide cards the clock sits on the left and a full-height month calendar on

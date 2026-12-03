@@ -6,6 +6,6 @@
   "url": "https://github.com/ali-kenjo/deskpulse",
   "settings-schema": "org.gnome.shell.extensions.deskpulse",
   "gettext-domain": "deskpulse",
-  "version-name": "0.2.1",
+  "version-name": "0.3.0",
   "session-modes": ["user", "unlock-dialog"]
 }
