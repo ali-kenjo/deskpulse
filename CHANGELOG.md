@@ -19,6 +19,10 @@ All notable changes to Deskpulse. The format follows [Keep a Changelog](https://
   widget, "Look & Transparency", the CPU "load, uptime, governor & process counts" row, two RAM rows, a GPU row,
   all three network rows and two visualizer subtitles. Adwaita read them as markup; markup is now off for every
   row. `make test` opens the real settings window in English and German and fails on any empty label.
+- **Settings window half in English on a German system**: the widget options, choice lists, presets, alert rules
+  and most row titles were never extracted for translation, so "CPU-Modell anzeigen" sat next to "Show
+  temperature". Every text in the settings window is now translatable, and the German translation is complete,
+  including the labels on the desktop cards that were still English ("Usr", "Mem", "TOP APPS" and others).
 
 ## [0.2.1] - 2026-12-02
 

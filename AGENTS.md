@@ -64,6 +64,12 @@ With `DESKPULSE_DEV=1` the extension exposes `globalThis.__deskpulse` (layout, e
 * **Adwaita reads row titles, subtitles and group titles as Pango markup.** A bare `&` or `<` leaves the label
   EMPTY ("Time & Date" and twelve other rows were blank). In `prefs.ts` make rows with `plain()` and groups with
   `mkGroup()`. GJS does not apply construct properties in the order written, so `{use_markup: false, title}` is not enough.
+* **xgettext only extracts literals written inside `_()` or `N_()`**, never `_(variable)`. In `prefs.ts` the row
+  helpers (`mkSwitch`, `mkSpin`, `mkChoiceRow`, `mkEntry`, `actionRow`, `this.page`) call `_()` themselves, so pass
+  them `N_('…')`, and mark table entries (`OPTIONS`, choice lists, presets) with `N_('…')` too. Unmarked text stays
+  English ("Show temperature" did, for most of the window). After `make pot`, run
+  `msgmerge --update --backup=none po/de.po po/deskpulse.pot` and check every `#, fuzzy` guess: it matched "RAM"
+  to "VRAM" and "deskpulsed" to "Deskpulse ist bereit".
 * **St CSS** supports one `box-shadow` only, and no `clip-path`. `background-image` is clipped by `border-radius`.
 * **`St.DrawingArea.get_surface_size()` works only inside `repaint`.** Use the allocation box elsewhere.
 * **BinLayout alignment needs `x_expand`/`y_expand`** on the child.

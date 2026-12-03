@@ -5,7 +5,9 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: deskpulse 0.2.1\n"
-"PO-Revision-Date: 2026-11-28 16:00+0100\n"
+"Report-Msgid-Bugs-To: https://github.com/ali-kenjo/deskpulse/issues\n"
+"POT-Creation-Date: 2026-12-03 23:01+0100\n"
+"PO-Revision-Date: 2026-12-03 23:04+0100\n"
 "Last-Translator: Ali Kenjo\n"
 "Language-Team: German\n"
 "Language: de\n"
@@ -14,555 +16,1775 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: extension/src/edit.ts:295
 msgid "Edit widgets"
 msgstr "Widgets bearbeiten"
 
+#: extension/src/edit.ts:304
 msgid "Undo"
 msgstr "Rückgängig"
 
+#: extension/src/edit.ts:309 extension/src/prefs.ts:543
 msgid "Reset layout"
 msgstr "Layout zurücksetzen"
 
+#: extension/src/edit.ts:314 extension/src/prefs.ts:737
 msgid "Done"
 msgstr "Fertig"
 
+#: extension/src/extension.ts:245
 msgid "Deskpulse is ready"
 msgstr "Deskpulse ist bereit"
 
-msgid "Look"
-msgstr "Aussehen"
+#: extension/src/extension.ts:246
+msgid ""
+"Your widgets are on the right side of the desktop. Press Super+Alt+W to "
+"arrange them, or open Settings from the Extensions app to customise them."
+msgstr ""
+"Die Widgets stehen rechts auf dem Desktop. Mit Super+Alt+W lassen sie sich "
+"anordnen, anpassen lassen sie sich über die Einstellungen in der App "
+"„Erweiterungen“."
 
-msgid "Units"
-msgstr "Einheiten"
+#: extension/src/prefs.ts:22
+msgid "1 minute"
+msgstr "1 Minute"
 
-msgid "Polling"
-msgstr "Abfrage"
+#: extension/src/prefs.ts:22
+msgid "5 minutes"
+msgstr "5 Minuten"
 
-msgid "How often data is read. Slower polling saves power."
-msgstr "Wie oft Daten gelesen werden. Langsameres Abfragen spart Strom."
+#: extension/src/prefs.ts:22
+msgid "15 minutes"
+msgstr "15 Minuten"
 
-msgid "Settings backup"
-msgstr "Einstellungen sichern"
+#: extension/src/prefs.ts:22
+msgid "60 minutes"
+msgstr "60 Minuten"
 
-msgid "Export Deskpulse settings"
-msgstr "Deskpulse-Einstellungen exportieren"
+#: extension/src/prefs.ts:25
+msgid "Pillars (bars)"
+msgstr "Säulen (Balken)"
 
-msgid "Import Deskpulse settings"
-msgstr "Deskpulse-Einstellungen importieren"
+#: extension/src/prefs.ts:26
+msgid "Silk (fabric waves)"
+msgstr "Seide (Stoffwellen)"
 
-msgid "Arranging widgets"
-msgstr "Widgets anordnen"
+#: extension/src/prefs.ts:27
+msgid "Halo (radial cover)"
+msgstr "Halo (rundes Cover)"
 
-msgid "Reset"
-msgstr "Zurücksetzen"
+#: extension/src/prefs.ts:28
+msgid "Aurora (ambient ribbons)"
+msgstr "Aurora (Lichtbänder)"
 
-msgid "Each widget of this kind has its own settings."
-msgstr "Jedes Widget dieser Art hat eigene Einstellungen."
+#: extension/src/prefs.ts:29
+msgid "Oscilloscope (live waveform)"
+msgstr "Oszilloskop (Live-Wellenform)"
 
-msgid "Sound visualizer defaults"
-msgstr "Standard für Klang-Visualisierer"
+#: extension/src/prefs.ts:30
+msgid "Soundwave (scrolling waveform)"
+msgstr "Schallwelle (laufende Wellenform)"
 
-msgid "Used by new visualizers; each widget can override them."
-msgstr "Für neue Visualisierer; jedes Widget kann sie überschreiben."
+#: extension/src/prefs.ts:34
+msgid "Rise"
+msgstr "Aufsteigend"
 
-msgid "Audio source"
-msgstr "Audioquelle"
+#: extension/src/prefs.ts:34
+msgid "Mirror"
+msgstr "Gespiegelt"
 
-msgid "Default output"
-msgstr "Standardausgabe"
+#: extension/src/prefs.ts:34
+msgid "LED"
+msgstr "LED"
 
-msgid "Now playing"
-msgstr "Aktuelle Wiedergabe"
+#: extension/src/prefs.ts:35
+msgid "Single"
+msgstr "Einfach"
 
-msgid "Connection"
-msgstr "Verbindung"
+#: extension/src/prefs.ts:35
+msgid "Stereo Lens"
+msgstr "Stereo-Linse"
 
-msgid "Public IP address"
-msgstr "Öffentliche IP-Adresse"
+#: extension/src/prefs.ts:36
+msgid "Spokes"
+msgstr "Speichen"
 
-msgid "Off by default. When on, the lookup service learns your public address."
-msgstr "Standardmäßig aus. Wenn an, erfährt der Abfragedienst Ihre öffentliche Adresse."
+#: extension/src/prefs.ts:36
+msgid "Ring"
+msgstr "Ring"
 
-msgid "Data usage"
-msgstr "Datenverbrauch"
+#: extension/src/prefs.ts:37
+msgid "Card"
+msgstr "Karte"
 
-msgid "Daemon not running"
-msgstr "Daemon läuft nicht"
+#: extension/src/prefs.ts:37
+msgid "Edge strip"
+msgstr "Randleiste"
 
-msgid "Notifications"
-msgstr "Benachrichtigungen"
+#: extension/src/prefs.ts:38
+msgid "Line (classic scope)"
+msgstr "Linie (klassisches Oszilloskop)"
 
-msgid "Rules"
-msgstr "Regeln"
+#: extension/src/prefs.ts:38
+msgid "Stereo Dual"
+msgstr "Stereo doppelt"
 
-msgid "Privacy"
-msgstr "Datenschutz"
+#: extension/src/prefs.ts:38
+msgid "Liquid Fill"
+msgstr "Flüssige Füllung"
 
-msgid "Daemon"
-msgstr "Daemon"
+#: extension/src/prefs.ts:39
+msgid "Mirror Tape"
+msgstr "Gespiegeltes Band"
 
-msgid "Checking…"
-msgstr "Wird geprüft …"
+#: extension/src/prefs.ts:39
+msgid "Smooth Horizon"
+msgstr "Sanfter Horizont"
 
-msgid "Restart"
-msgstr "Neu starten"
+#: extension/src/prefs.ts:52
+msgid "0° — Normal (Bottom)"
+msgstr "0° — Normal (unten)"
 
-msgid "Running"
-msgstr "Läuft"
+#: extension/src/prefs.ts:53
+msgid "90° — Vertical (Left edge)"
+msgstr "90° — Senkrecht (linker Rand)"
 
-msgid "Not running. It starts when the extension asks for data."
-msgstr "Läuft nicht. Er startet, sobald die Erweiterung Daten anfordert."
+#: extension/src/prefs.ts:54
+msgid "180° — Flipped (Top / hanging)"
+msgstr "180° — Gedreht (oben / hängend)"
 
-msgid "Optional features that need your password"
-msgstr "Optionale Funktionen, die Ihr Passwort brauchen"
+#: extension/src/prefs.ts:55
+msgid "270° — Vertical (Right edge)"
+msgstr "270° — Senkrecht (rechter Rand)"
 
-msgid "Result"
-msgstr "Ergebnis"
+#: extension/src/prefs.ts:56
+msgid "Custom angle"
+msgstr "Eigener Winkel"
 
-msgid "Nothing requested yet"
-msgstr "Noch nichts angefordert"
+#: extension/src/prefs.ts:69
+msgid "Airy Glass (recommended)"
+msgstr "Luftiges Glas (empfohlen)"
 
-msgid "Waiting for authentication…"
-msgstr "Warte auf Authentifizierung …"
+#: extension/src/prefs.ts:70
+msgid "Clear / Floating (no background)"
+msgstr "Klar / schwebend (ohne Hintergrund)"
 
-msgid "What was detected"
-msgstr "Was erkannt wurde"
+#: extension/src/prefs.ts:71
+msgid "Frosted Glass (rich blur)"
+msgstr "Milchglas (starke Unschärfe)"
 
-msgid "Features that are not available show the reason and how to fix it."
-msgstr "Nicht verfügbare Funktionen zeigen den Grund und die Abhilfe."
+#: extension/src/prefs.ts:72 extension/src/prefs.ts:434
+msgid "Native GNOME"
+msgstr "GNOME-Standard"
 
-msgid "Available"
-msgstr "Verfügbar"
+#: extension/src/prefs.ts:88
+msgid "Background opacity (%, −1 = follow global)"
+msgstr "Hintergrund-Deckkraft (%, −1 = globale Einstellung)"
 
-msgid "The daemon is not running"
-msgstr "Der Daemon läuft nicht"
+#: extension/src/prefs.ts:88
+msgid "0 % makes this card completely clear while keeping text sharp"
+msgstr "0 % macht diese Karte völlig durchsichtig, der Text bleibt scharf"
 
-msgid "Capabilities appear once deskpulsed is started."
-msgstr "Die Fähigkeiten erscheinen, sobald deskpulsed gestartet ist."
+#: extension/src/prefs.ts:89
+msgid "Card border & shadow"
+msgstr "Kartenrahmen & Schatten"
 
-msgid "Refresh"
-msgstr "Aktualisieren"
+#: extension/src/prefs.ts:90 extension/src/prefs.ts:460
+msgid "Content opacity (%)"
+msgstr "Inhalts-Deckkraft (%)"
 
-msgid "Support"
-msgstr "Support"
+#: extension/src/prefs.ts:94
+msgid "Graph covers"
+msgstr "Zeitraum des Diagramms"
 
-msgid "Copied"
-msgstr "Kopiert"
+#: extension/src/prefs.ts:99
+msgid "Show CPU model"
+msgstr "CPU-Modell anzeigen"
 
-msgid "Version"
-msgstr "Version"
+#: extension/src/prefs.ts:99
+msgid "Display the processor name on the desktop card"
+msgstr "Prozessorname auf der Desktop-Karte anzeigen"
 
-msgid "Author"
-msgstr "Autor"
+#: extension/src/prefs.ts:100 extension/src/prefs.ts:125
+msgid "Show temperature"
+msgstr "Temperatur anzeigen"
 
-msgid "License"
-msgstr "Lizenz"
+#: extension/src/prefs.ts:101 extension/src/prefs.ts:126
+msgid "Show clock speed"
+msgstr "Taktfrequenz anzeigen"
 
-msgid "Source code and bug reports"
-msgstr "Quellcode und Fehlerberichte"
+#: extension/src/prefs.ts:102
+msgid "Show User / System / I/O bar"
+msgstr "Balken Benutzer / System / E/A anzeigen"
 
-msgid "Time & Date"
-msgstr "Zeit & Datum"
+#: extension/src/prefs.ts:103
+msgid "Show per-thread activity bars"
+msgstr "Aktivitätsbalken je Thread anzeigen"
 
+#: extension/src/prefs.ts:104
+msgid "Show load, uptime, governor & process counts"
+msgstr "Last, Laufzeit, Governor & Prozesszahlen anzeigen"
+
+#: extension/src/prefs.ts:105 extension/src/prefs.ts:116
+msgid "Show top apps on large cards"
+msgstr "Top-Apps auf großen Karten anzeigen"
+
+#: extension/src/prefs.ts:106 extension/src/prefs.ts:118
+#: extension/src/prefs.ts:128 extension/src/prefs.ts:162
+msgid "Show history graph"
+msgstr "Verlaufsdiagramm anzeigen"
+
+#: extension/src/prefs.ts:108 extension/src/prefs.ts:131
+msgid "Temperature warning (°C, 0 = automatic)"
+msgstr "Temperatur: Warnung (°C, 0 = automatisch)"
+
+#: extension/src/prefs.ts:109 extension/src/prefs.ts:132
+msgid "Temperature critical (°C, 0 = automatic)"
+msgstr "Temperatur: kritisch (°C, 0 = automatisch)"
+
+#: extension/src/prefs.ts:110 extension/src/prefs.ts:120
+msgid "Usage warning (%)"
+msgstr "Auslastung: Warnung (%)"
+
+#: extension/src/prefs.ts:110 extension/src/prefs.ts:120
+msgid "0 = default (80)"
+msgstr "0 = Standard (80)"
+
+#: extension/src/prefs.ts:111 extension/src/prefs.ts:121
+msgid "Usage critical (%)"
+msgstr "Auslastung: kritisch (%)"
+
+#: extension/src/prefs.ts:111
+msgid "0 = default (95)"
+msgstr "0 = Standard (95)"
+
+#: extension/src/prefs.ts:114
+msgid "Show available, cache, shared & swap grid"
+msgstr "Raster mit Verfügbar, Cache, Gemeinsam & Auslagerung anzeigen"
+
+#: extension/src/prefs.ts:115
+msgid "Show memory spec & PSI pressure"
+msgstr "Speicherdaten & PSI-Druck anzeigen"
+
+#: extension/src/prefs.ts:117
+msgid "Show swap (compact cards)"
+msgstr "Auslagerung anzeigen (kompakte Karten)"
+
+#: extension/src/prefs.ts:121
+msgid "0 = default (92)"
+msgstr "0 = Standard (92)"
+
+#: extension/src/prefs.ts:124
+msgid "Multi-GPU layout"
+msgstr "Anordnung bei mehreren GPUs"
+
+#: extension/src/prefs.ts:124
+msgid "Stacked (all GPUs visible)"
+msgstr "Gestapelt (alle GPUs sichtbar)"
+
+#: extension/src/prefs.ts:124
+msgid "Tabs (one GPU at a time)"
+msgstr "Reiter (jeweils eine GPU)"
+
+#: extension/src/prefs.ts:127
+msgid "Show power, memory clock & link details"
+msgstr "Leistung, Speichertakt & Link-Details anzeigen"
+
+#: extension/src/prefs.ts:130
+msgid "GPUs to show"
+msgstr "Angezeigte GPUs"
+
+#: extension/src/prefs.ts:130
+msgid "Comma-separated ids such as pci:0000:01:00.0; empty shows all"
+msgstr "Kommagetrennte IDs wie pci:0000:01:00.0; leer zeigt alle"
+
+#: extension/src/prefs.ts:135
+msgid "Style"
+msgstr "Stil"
+
+#: extension/src/prefs.ts:135
+msgid "Digital"
+msgstr "Digital"
+
+#: extension/src/prefs.ts:135
+msgid "Analog"
+msgstr "Analog"
+
+#: extension/src/prefs.ts:136
+msgid "Hours"
+msgstr "Zeitformat"
+
+#: extension/src/prefs.ts:136
+msgid "Follow GNOME"
+msgstr "Wie GNOME"
+
+#: extension/src/prefs.ts:136
+msgid "24-hour"
+msgstr "24 Stunden"
+
+#: extension/src/prefs.ts:136
+msgid "12-hour"
+msgstr "12 Stunden"
+
+#: extension/src/prefs.ts:137
+msgid "Show seconds"
+msgstr "Sekunden anzeigen"
+
+#: extension/src/prefs.ts:138
+msgid "Show ISO week number"
+msgstr "ISO-Kalenderwoche anzeigen"
+
+#: extension/src/prefs.ts:139
+msgid "Show mini month calendar"
+msgstr "Kleinen Monatskalender anzeigen"
+
+#: extension/src/prefs.ts:140
+msgid "Show world clocks on desktop card"
+msgstr "Weltzeituhren auf der Desktop-Karte anzeigen"
+
+#: extension/src/prefs.ts:141
+msgid "Analog second hand"
+msgstr "Sekundenzeiger (analog)"
+
+#: extension/src/prefs.ts:142
+msgid "Smooth second hand (otherwise it ticks)"
+msgstr "Gleitender Sekundenzeiger (sonst tickt er)"
+
+#: extension/src/prefs.ts:143 extension/src/widgets/clock.ts:366
 msgid "World clocks"
 msgstr "Weltzeituhren"
 
+#: extension/src/prefs.ts:143
+msgid ""
+"Empty uses the cities from GNOME Clocks. Or list Name=Zone, e.g. Tokyo=Asia/"
+"Tokyo, New York=America/New_York"
+msgstr ""
+"Leer nutzt die Städte aus GNOME Uhren. Oder Name=Zone auflisten, z. B. "
+"Tokio=Asia/Tokyo, New York=America/New_York"
+
+#: extension/src/prefs.ts:147
+msgid "Colours"
+msgstr "Farben"
+
+#: extension/src/prefs.ts:147
+msgid "Accent"
+msgstr "Akzentfarbe"
+
+#: extension/src/prefs.ts:147
+msgid "Spectrum"
+msgstr "Spektrum"
+
+#: extension/src/prefs.ts:147
+msgid "Album art"
+msgstr "Albumcover"
+
+#: extension/src/prefs.ts:148
+msgid "Show compact now-playing bar"
+msgstr "Kompakte Wiedergabeleiste anzeigen"
+
+#: extension/src/prefs.ts:148
+msgid "Non-clickable track title, artist & progress bar when media plays"
+msgstr ""
+"Titel, Interpret & Fortschrittsbalken während der Medienwiedergabe (nicht "
+"anklickbar)"
+
+#: extension/src/prefs.ts:149 extension/src/prefs.ts:661
+msgid "Audio source"
+msgstr "Audioquelle"
+
+#: extension/src/prefs.ts:149
+msgid ""
+"default, sink:NODE_NAME or input:NODE_NAME; empty uses the audio default"
+msgstr ""
+"default, sink:NODE_NAME oder input:NODE_NAME; leer nutzt das Standard-"
+"Audiogerät"
+
+#: extension/src/prefs.ts:150 extension/src/prefs.ts:659
+msgid "Sensitivity (0 = automatic)"
+msgstr "Empfindlichkeit (0 = automatisch)"
+
+#: extension/src/prefs.ts:151
+msgid "Snappy ↔ Smooth (0.6 – 1.6)"
+msgstr "Direkt ↔ Weich (0,6 – 1,6)"
+
+#: extension/src/prefs.ts:152
+msgid "Lowest frequency (Hz)"
+msgstr "Tiefste Frequenz (Hz)"
+
+#: extension/src/prefs.ts:153
+msgid "Highest frequency (Hz)"
+msgstr "Höchste Frequenz (Hz)"
+
+#: extension/src/prefs.ts:154 extension/src/prefs.ts:660
+msgid "Frame-rate cap"
+msgstr "Maximale Bildrate"
+
+#: extension/src/prefs.ts:154 extension/src/prefs.ts:660
+msgid "15 fps (lightest)"
+msgstr "15 fps (am sparsamsten)"
+
+#: extension/src/prefs.ts:154 extension/src/prefs.ts:660
+msgid "30 fps"
+msgstr "30 fps"
+
+#: extension/src/prefs.ts:154 extension/src/prefs.ts:660
+msgid "60 fps (heaviest)"
+msgstr "60 fps (am aufwendigsten)"
+
+#: extension/src/prefs.ts:155
+msgid "Show now playing in the expanded view"
+msgstr "Aktuelle Wiedergabe in der erweiterten Ansicht anzeigen"
+
+#: extension/src/prefs.ts:156
+msgid "Aurora edge strip position"
+msgstr "Position der Aurora-Randleiste"
+
+#: extension/src/prefs.ts:156
+msgid "Bottom edge"
+msgstr "Unterer Rand"
+
+#: extension/src/prefs.ts:156
+msgid "Top edge"
+msgstr "Oberer Rand"
+
+#: extension/src/prefs.ts:156
+msgid "Left edge"
+msgstr "Linker Rand"
+
+#: extension/src/prefs.ts:156
+msgid "Right edge"
+msgstr "Rechter Rand"
+
+#: extension/src/prefs.ts:159
+msgid "Show link specs & IP address"
+msgstr "Verbindungsdaten & IP-Adresse anzeigen"
+
+#: extension/src/prefs.ts:160
+msgid "Show live gateway & host latency"
+msgstr "Live-Latenz zu Gateway & Host anzeigen"
+
+#: extension/src/prefs.ts:161
+msgid "Show today & monthly data usage"
+msgstr "Datenverbrauch heute & im Monat anzeigen"
+
+#: extension/src/prefs.ts:168 extension/src/widgets/cpu.ts:42
+msgid "CPU"
+msgstr "CPU"
+
+#: extension/src/prefs.ts:168
+msgid "RAM"
+msgstr "RAM"
+
+#: extension/src/prefs.ts:168 extension/src/widgets/gpu.ts:50
+#: extension/src/widgets/gpu.ts:119
+msgid "GPU"
+msgstr "GPU"
+
+#: extension/src/prefs.ts:168 extension/src/widgets/clock.ts:113
+msgid "Time & Date"
+msgstr "Zeit & Datum"
+
+#: extension/src/prefs.ts:168 extension/src/widgets/visualizer.ts:102
+msgid "Sound"
+msgstr "Klang"
+
+#: extension/src/prefs.ts:168 extension/src/prefs.ts:695
+#: extension/src/widgets/network.ts:41
+msgid "Network"
+msgstr "Netzwerk"
+
+#: extension/src/prefs.ts:178
+msgid "CPU temperature"
+msgstr "CPU-Temperatur"
+
+#: extension/src/prefs.ts:178 extension/src/prefs.ts:179
+msgid "Limit (°C)"
+msgstr "Grenzwert (°C)"
+
+#: extension/src/prefs.ts:179
+msgid "GPU temperature"
+msgstr "GPU-Temperatur"
+
+#: extension/src/prefs.ts:180
+msgid "Memory used"
+msgstr "Belegter Speicher"
+
+#: extension/src/prefs.ts:180 extension/src/prefs.ts:181
+#: extension/src/prefs.ts:182
+msgid "Limit (%)"
+msgstr "Grenzwert (%)"
+
+#: extension/src/prefs.ts:181
+msgid "Swap used"
+msgstr "Belegte Auslagerung"
+
+#: extension/src/prefs.ts:182
+msgid "CPU staying high"
+msgstr "Anhaltend hohe CPU-Last"
+
+#: extension/src/prefs.ts:183
+msgid "Network lost"
+msgstr "Netzwerkverbindung verloren"
+
+#: extension/src/prefs.ts:397
+msgid "General"
+msgstr "Allgemein"
+
+#: extension/src/prefs.ts:398
+msgid "Look & Transparency"
+msgstr "Aussehen & Transparenz"
+
+#: extension/src/prefs.ts:410 extension/src/prefs.ts:471
+msgid "Custom"
+msgstr "Benutzerdefiniert"
+
+#: extension/src/prefs.ts:411
+msgid "Surface style"
+msgstr "Oberflächenstil"
+
+#: extension/src/prefs.ts:411
+msgid "One-click presets for transparency and glass blur; fine-tune below."
+msgstr ""
+"Vorgaben für Transparenz und Glasunschärfe mit einem Klick; Feinabstimmung "
+"darunter."
+
+#: extension/src/prefs.ts:434
+msgid "Theme"
+msgstr "Thema"
+
+#: extension/src/prefs.ts:434
+msgid ""
+"Frosted Glass blurs the wallpaper underneath; Native GNOME uses Adwaita card "
+"styling."
+msgstr ""
+"Milchglas zeigt das Hintergrundbild darunter unscharf; GNOME-Standard nutzt "
+"den Adwaita-Kartenstil."
+
+#: extension/src/prefs.ts:434
+msgid "Frosted Glass"
+msgstr "Milchglas"
+
+#: extension/src/prefs.ts:439
+msgid "Background opacity (%)"
+msgstr "Hintergrund-Deckkraft (%)"
+
+#: extension/src/prefs.ts:439
+msgid "0 % is completely transparent (text stays 100 % crisp)."
+msgstr "0 % ist völlig durchsichtig (der Text bleibt zu 100 % scharf)."
+
+#: extension/src/prefs.ts:444
+msgid "Blur strength (%)"
+msgstr "Stärke der Unschärfe (%)"
+
+#: extension/src/prefs.ts:444
+msgid "Frosted Glass only. 0 % uses pure live transparency with no blur."
+msgstr ""
+"Nur für Milchglas. Bei 0 % ist die Karte rein durchsichtig, ohne Unschärfe."
+
+#: extension/src/prefs.ts:449
+msgid "Show card border & shadow"
+msgstr "Kartenrahmen & Schatten anzeigen"
+
+#: extension/src/prefs.ts:449
+msgid "Turn off for frameless floating widgets directly on the wallpaper."
+msgstr ""
+"Ausschalten für rahmenlose, schwebende Widgets direkt auf dem "
+"Hintergrundbild."
+
+#: extension/src/prefs.ts:460
+msgid "Fades text, graphs and visualizers as well as the card."
+msgstr ""
+"Macht neben der Karte auch Text, Diagramme und Visualisierer durchsichtiger."
+
+#: extension/src/prefs.ts:461
+msgid "Accent colour override"
+msgstr "Eigene Akzentfarbe"
+
+#: extension/src/prefs.ts:461
+msgid ""
+"Empty follows the GNOME accent colour. Use a CSS colour such as #3584e4."
+msgstr ""
+"Leer folgt der GNOME-Akzentfarbe. Möglich ist eine CSS-Farbe wie #3584e4."
+
+#: extension/src/prefs.ts:462
+msgid "Global scale (%)"
+msgstr "Globale Skalierung (%)"
+
+#: extension/src/prefs.ts:465
+msgid "Units"
+msgstr "Einheiten"
+
+#: extension/src/prefs.ts:466 extension/src/widgets/gpu.ts:347
+msgid "Temperature"
+msgstr "Temperatur"
+
+#: extension/src/prefs.ts:467
+msgid "Network speed"
+msgstr "Netzwerkgeschwindigkeit"
+
+#: extension/src/prefs.ts:467
+msgid "Bytes per second"
+msgstr "Bytes pro Sekunde"
+
+#: extension/src/prefs.ts:467
+msgid "Bits per second"
+msgstr "Bits pro Sekunde"
+
+#: extension/src/prefs.ts:470
+msgid "Polling"
+msgstr "Abfrage"
+
+#: extension/src/prefs.ts:470
+msgid "How often data is read. Slower polling saves power."
+msgstr "Wie oft Daten gelesen werden. Langsameres Abfragen spart Strom."
+
+#: extension/src/prefs.ts:471
+msgid "Mode"
+msgstr "Modus"
+
+#: extension/src/prefs.ts:471
+msgid "Automatic polls every second and slows down on battery."
+msgstr "„Automatisch“ fragt jede Sekunde ab und wird im Akkubetrieb langsamer."
+
+#: extension/src/prefs.ts:471
+msgid "Automatic (battery saver)"
+msgstr "Automatisch (spart Akku)"
+
+#: extension/src/prefs.ts:471
+msgid "Normal (1 s)"
+msgstr "Normal (1 s)"
+
+#: extension/src/prefs.ts:473
+msgid "Custom interval (ms)"
+msgstr "Eigenes Intervall (ms)"
+
+#: extension/src/prefs.ts:474
+msgid "Pause while locked"
+msgstr "Pausieren, solange gesperrt"
+
+#: extension/src/prefs.ts:474
+msgid ""
+"When off, data keeps updating on the lock screen (it is not shown there)."
+msgstr ""
+"Wenn aus, werden die Daten auch bei gesperrtem Bildschirm weiter "
+"aktualisiert (dort aber nicht angezeigt)."
+
+#: extension/src/prefs.ts:477
+msgid "Settings backup"
+msgstr "Einstellungen sichern"
+
+#: extension/src/prefs.ts:478
+msgid "Export settings"
+msgstr "Einstellungen exportieren"
+
+#: extension/src/prefs.ts:478
+msgid "Save all settings and the widget layout to a JSON file."
+msgstr ""
+"Alle Einstellungen und das Widget-Layout in einer JSON-Datei speichern."
+
+#: extension/src/prefs.ts:478
+msgid "Export…"
+msgstr "Exportieren …"
+
+#: extension/src/prefs.ts:479
+msgid "Import settings"
+msgstr "Einstellungen importieren"
+
+#: extension/src/prefs.ts:479
+msgid "Load a file saved with Export."
+msgstr "Eine mit „Exportieren“ gespeicherte Datei laden."
+
+#: extension/src/prefs.ts:479
+msgid "Import…"
+msgstr "Importieren …"
+
+#: extension/src/prefs.ts:485
+msgid "Export Deskpulse settings"
+msgstr "Deskpulse-Einstellungen exportieren"
+
+#: extension/src/prefs.ts:506
+msgid "Import Deskpulse settings"
+msgstr "Deskpulse-Einstellungen importieren"
+
+#: extension/src/prefs.ts:535
+msgid "Layout"
+msgstr "Layout"
+
+#: extension/src/prefs.ts:536
+msgid "Arranging widgets"
+msgstr "Widgets anordnen"
+
+#: extension/src/prefs.ts:537
+msgid "Edit layout"
+msgstr "Layout bearbeiten"
+
+#: extension/src/prefs.ts:537
+msgid ""
+"Drag, resize, rotate visualizers, add and remove widgets right on the "
+"desktop."
+msgstr ""
+"Widgets direkt auf dem Desktop verschieben, in der Größe ändern, hinzufügen "
+"und entfernen und Visualisierer drehen."
+
+#: extension/src/prefs.ts:537
+msgid "Start editing"
+msgstr "Bearbeitung starten"
+
+#: extension/src/prefs.ts:538
+msgid "Edit-mode shortcut"
+msgstr "Tastenkürzel für den Bearbeitungsmodus"
+
+#: extension/src/prefs.ts:538
+msgid "For example <Super><Alt>w"
+msgstr "Zum Beispiel <Super><Alt>w"
+
+#: extension/src/prefs.ts:539
+msgid "Snap grid (px)"
+msgstr "Einrastraster (px)"
+
+#: extension/src/prefs.ts:540
+msgid "Click on a locked widget"
+msgstr "Klick auf ein gesperrtes Widget"
+
+#: extension/src/prefs.ts:540
+msgid "“Click-through” lets desktop clicks pass straight through widgets."
+msgstr ""
+"„Durchklicken“ lässt Klicks direkt durch die Widgets auf den Desktop durch."
+
+#: extension/src/prefs.ts:540
+msgid "Click-through (non-clickable)"
+msgstr "Durchklicken (nicht anklickbar)"
+
+#: extension/src/prefs.ts:540
+msgid "Expands extra details"
+msgstr "Zeigt weitere Details"
+
+#: extension/src/prefs.ts:542 extension/src/prefs.ts:543
+#: extension/src/prefs.ts:722 extension/src/prefs.ts:728
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+#: extension/src/prefs.ts:543
+msgid ""
+"Remove all widgets from this monitor setup and place the default set again."
+msgstr ""
+"Alle Widgets dieser Monitoranordnung entfernen und die Standardauswahl neu "
+"platzieren."
+
+#: extension/src/prefs.ts:557
+msgid "Each widget of this kind has its own settings."
+msgstr "Jedes Widget dieser Art hat eigene Einstellungen."
+
+#: extension/src/prefs.ts:557
+msgid ""
+"There is no widget of this kind on the desktop. Start editing the layout to "
+"add one."
+msgstr ""
+"Auf dem Desktop gibt es kein Widget dieser Art. Zum Hinzufügen das Layout "
+"bearbeiten."
+
+#: extension/src/prefs.ts:574
+msgid "Follow global"
+msgstr "Globale Einstellung"
+
+#: extension/src/prefs.ts:574
+msgid "Always show"
+msgstr "Immer anzeigen"
+
+#: extension/src/prefs.ts:574
+msgid "Borderless"
+msgstr "Rahmenlos"
+
+#: extension/src/prefs.ts:603
+msgid "Variant"
+msgstr "Variante"
+
+#: extension/src/prefs.ts:618
+msgid "Design"
+msgstr "Design"
+
+#: extension/src/prefs.ts:618
+msgid ""
+"Pillars/Silk/Halo/Aurora show frequencies; Oscilloscope & Soundwave show "
+"waveforms."
+msgstr ""
+"Säulen/Seide/Halo/Aurora zeigen Frequenzen; Oszilloskop & Schallwelle zeigen "
+"Wellenformen."
+
+#: extension/src/prefs.ts:632
+msgid "Rotation angle (°)"
+msgstr "Drehwinkel (°)"
+
+#: extension/src/prefs.ts:632
+msgid ""
+"Fine angle for any orientation (0–355°). 90°/270° auto-swaps card width & "
+"height."
+msgstr ""
+"Feiner Winkel für jede Ausrichtung (0–355°). Bei 90°/270° werden Breite & "
+"Höhe der Karte getauscht."
+
+#: extension/src/prefs.ts:642
+msgid "Orientation"
+msgstr "Ausrichtung"
+
+#: extension/src/prefs.ts:642
+msgid ""
+"Flip upside down (180°) or dock vertically along a screen edge (90° / 270°)."
+msgstr ""
+"Auf den Kopf stellen (180°) oder senkrecht an einen Bildschirmrand andocken "
+"(90° / 270°)."
+
+#: extension/src/prefs.ts:656
+msgid "Audio"
+msgstr "Audio"
+
+#: extension/src/prefs.ts:657
+msgid "Sound visualizer defaults"
+msgstr "Standard für Klang-Visualisierer"
+
+#: extension/src/prefs.ts:657
+msgid "Used by new visualizers; each widget can override them."
+msgstr "Für neue Visualisierer; jedes Widget kann sie überschreiben."
+
+#: extension/src/prefs.ts:658
+msgid "Default design"
+msgstr "Standard-Design"
+
+#: extension/src/prefs.ts:660
+msgid "At most 30 fps on battery. Higher frame rates use more GNOME Shell CPU."
+msgstr ""
+"Im Akkubetrieb höchstens 30 fps. Höhere Bildraten kosten mehr CPU in der "
+"GNOME Shell."
+
+#: extension/src/prefs.ts:661
+msgid ""
+"Output devices are monitored while they play; inputs use the microphone."
+msgstr ""
+"Ausgabegeräte werden während der Wiedergabe mitgehört; Eingänge nutzen das "
+"Mikrofon."
+
+#: extension/src/prefs.ts:662 extension/src/prefs.ts:665
+msgid "Default output"
+msgstr "Standardausgabe"
+
+#: extension/src/prefs.ts:687
+msgid "Now playing"
+msgstr "Aktuelle Wiedergabe"
+
+#: extension/src/prefs.ts:688
+msgid "Show now playing"
+msgstr "Aktuelle Wiedergabe anzeigen"
+
+#: extension/src/prefs.ts:688
+msgid "Title, artist, album and playback progress from media players."
+msgstr "Titel, Interpret, Album und Wiedergabefortschritt aus Medienplayern."
+
+#: extension/src/prefs.ts:689
+msgid "Download album art from the internet"
+msgstr "Albumcover aus dem Internet laden"
+
+#: extension/src/prefs.ts:689
+msgid ""
+"When a player gives an https address for the cover, fetch and cache it. "
+"Local covers always work."
+msgstr ""
+"Wenn ein Player eine https-Adresse für das Cover liefert, wird es geladen "
+"und zwischengespeichert. Lokale Cover funktionieren immer."
+
+#: extension/src/prefs.ts:696
+msgid "Connection"
+msgstr "Verbindung"
+
+#: extension/src/prefs.ts:697
+msgid "Automatic (default route)"
+msgstr "Automatisch (Standardroute)"
+
+#: extension/src/prefs.ts:711 extension/src/widgets/network.ts:199
+msgid "Interface"
+msgstr "Schnittstelle"
+
+#: extension/src/prefs.ts:712
+msgid "Latency host"
+msgstr "Host für die Latenzmessung"
+
+#: extension/src/prefs.ts:712
+msgid "Host or address probed for latency"
+msgstr "Host oder Adresse, deren Latenz gemessen wird"
+
+#: extension/src/prefs.ts:714
+msgid "Public IP address"
+msgstr "Öffentliche IP-Adresse"
+
+#: extension/src/prefs.ts:714
+msgid "Off by default. When on, the lookup service learns your public address."
+msgstr ""
+"Standardmäßig aus. Wenn an, erfährt der Abfragedienst die öffentliche "
+"Adresse."
+
+#: extension/src/prefs.ts:715
+msgid "Look up public IP"
+msgstr "Öffentliche IP abfragen"
+
+#: extension/src/prefs.ts:716
+msgid "Lookup service (https)"
+msgstr "Abfragedienst (https)"
+
+#: extension/src/prefs.ts:718 extension/src/widgets/network.ts:179
+msgid "Data usage"
+msgstr "Datenverbrauch"
+
+#: extension/src/prefs.ts:719
+msgid "Keep daily and monthly totals"
+msgstr "Tages- und Monatssummen speichern"
+
+#: extension/src/prefs.ts:719
+msgid "Stored in ~/.local/state/deskpulse/"
+msgstr "Gespeichert in ~/.local/state/deskpulse/"
+
+#: extension/src/prefs.ts:720
+msgid "Monthly cycle starts on day"
+msgstr "Monatszyklus beginnt am Tag"
+
+#: extension/src/prefs.ts:722 extension/src/widgets/network.ts:319
+msgid "Reset data usage"
+msgstr "Datenverbrauch zurücksetzen"
+
+#: extension/src/prefs.ts:722
+msgid "Erase all stored totals. This cannot be undone."
+msgstr ""
+"Alle gespeicherten Summen löschen. Das lässt sich nicht rückgängig machen."
+
+#: extension/src/prefs.ts:724
+msgid "Click again to erase"
+msgstr "Zum Löschen nochmal klicken"
+
+#: extension/src/prefs.ts:740 extension/src/prefs.ts:892
+msgid "Daemon not running"
+msgstr "Daemon läuft nicht"
+
+#: extension/src/prefs.ts:748
+msgid "Alerts"
+msgstr "Warnungen"
+
+#: extension/src/prefs.ts:749
+msgid "Notifications"
+msgstr "Benachrichtigungen"
+
+#: extension/src/prefs.ts:750
+msgid "Show alert notifications"
+msgstr "Warnungen als Benachrichtigung anzeigen"
+
+#: extension/src/prefs.ts:750
+msgid "The same limits colour the widgets yellow and red."
+msgstr "Dieselben Grenzwerte färben die Widgets gelb und rot."
+
+#: extension/src/prefs.ts:759
+msgid "Rules"
+msgstr "Regeln"
+
+#: extension/src/prefs.ts:759
+msgid ""
+"Each rule fires once when its value stays above the limit for the duration, "
+"then waits for the cooldown. Limit 0 means: the sensor’s own limit minus 10 "
+"°C (90 °C if none)."
+msgstr ""
+"Jede Regel meldet sich einmal, wenn ihr Wert die eingestellte Dauer über dem "
+"Grenzwert bleibt, und wartet danach die Abklingzeit ab. Grenzwert 0 "
+"bedeutet: der eigene Grenzwert des Sensors minus 10 °C (90 °C, wenn er "
+"keinen hat)."
+
+#: extension/src/prefs.ts:773
+msgid "Duration above the limit (s)"
+msgstr "Dauer über dem Grenzwert (s)"
+
+#: extension/src/prefs.ts:774
+msgid "Hysteresis"
+msgstr "Hysterese"
+
+#: extension/src/prefs.ts:774
+msgid "Must fall this far below the limit before the rule re-arms"
+msgstr ""
+"So weit muss der Wert unter den Grenzwert fallen, bevor die Regel wieder "
+"auslösen kann"
+
+#: extension/src/prefs.ts:775
+msgid "Cooldown (s)"
+msgstr "Abklingzeit (s)"
+
+#: extension/src/prefs.ts:783 extension/src/prefs.ts:785
+msgid "Privacy"
+msgstr "Datenschutz"
+
+#: extension/src/prefs.ts:786
+msgid ""
+"Deskpulse sends no telemetry. The only network requests are the optional "
+"public-IP lookup and album-art addresses given by your media player; both "
+"can be switched off."
+msgstr ""
+"Deskpulse sendet keine Telemetrie. Die einzigen Netzwerkanfragen sind die "
+"optionale Abfrage der öffentlichen IP und die Albumcover-Adressen, die der "
+"Medienplayer liefert; beides lässt sich abschalten."
+
+#: extension/src/prefs.ts:788
+msgid "Privacy mode"
+msgstr "Datenschutzmodus"
+
+#: extension/src/prefs.ts:788
+msgid ""
+"Hides serial numbers, MAC addresses, IP addresses and the Wi-Fi name. Handy "
+"for screenshots."
+msgstr ""
+"Verbirgt Seriennummern, MAC-Adressen, IP-Adressen und den WLAN-Namen. "
+"Praktisch für Bildschirmfotos."
+
+#: extension/src/prefs.ts:794
+msgid "Diagnostics"
+msgstr "Diagnose"
+
+#: extension/src/prefs.ts:795
+msgid "Daemon"
+msgstr "Daemon"
+
+#: extension/src/prefs.ts:796
+msgid "deskpulsed"
+msgstr "deskpulsed"
+
+#: extension/src/prefs.ts:796
+msgid "Checking…"
+msgstr "Wird geprüft …"
+
+#: extension/src/prefs.ts:797
+msgid "Restart"
+msgstr "Neu starten"
+
+#: extension/src/prefs.ts:803
+msgid "Running"
+msgstr "Läuft"
+
+#: extension/src/prefs.ts:806
+msgid "Not running. It starts when the extension asks for data."
+msgstr "Läuft nicht. Er startet, sobald die Erweiterung Daten anfordert."
+
+#: extension/src/prefs.ts:832
+msgid "Optional features that need your password"
+msgstr "Optionale Funktionen, die ein Passwort erfordern"
+
+#: extension/src/prefs.ts:833
+msgid "Result"
+msgstr "Ergebnis"
+
+#: extension/src/prefs.ts:833
+msgid "Nothing requested yet"
+msgstr "Noch nichts angefordert"
+
+#: extension/src/prefs.ts:834
+msgid "What was detected"
+msgstr "Was erkannt wurde"
+
+#: extension/src/prefs.ts:834
+msgid "Features that are not available show the reason and how to fix it."
+msgstr "Nicht verfügbare Funktionen zeigen den Grund und die Abhilfe."
+
+#: extension/src/prefs.ts:845 extension/src/widgets/ram.ts:93
+#: extension/src/widgets/ram.ts:142
+msgid "Available"
+msgstr "Verfügbar"
+
+#: extension/src/prefs.ts:852
+msgid "The daemon is not running"
+msgstr "Der Daemon läuft nicht"
+
+#: extension/src/prefs.ts:852
+msgid "Capabilities appear once deskpulsed is started."
+msgstr "Die Fähigkeiten erscheinen, sobald deskpulsed gestartet ist."
+
+#: extension/src/prefs.ts:858 extension/src/widgets/ram.ts:272
+msgid "Waiting for authentication…"
+msgstr "Warte auf Authentifizierung …"
+
+#: extension/src/prefs.ts:871
+msgid "Enable CPU power readings"
+msgstr "CPU-Leistungsmessung aktivieren"
+
+#: extension/src/prefs.ts:871
+msgid ""
+"Reading the energy counter is limited to root as a protection against the "
+"Platypus side-channel attack. This installs a udev rule that lets the "
+"“deskpulse” group read it and adds you to that group (log out and in "
+"afterwards)."
+msgstr ""
+"Den Energiezähler darf zum Schutz vor dem Seitenkanalangriff Platypus nur "
+"root lesen. Dies installiert eine udev-Regel, die der Gruppe „deskpulse“ das "
+"Lesen erlaubt, und fügt das eigene Benutzerkonto dieser Gruppe hinzu (danach "
+"ab- und wieder anmelden)."
+
+#: extension/src/prefs.ts:871
+msgid "Enable…"
+msgstr "Aktivieren …"
+
+#: extension/src/prefs.ts:872
+msgid "Disable CPU power readings"
+msgstr "CPU-Leistungsmessung deaktivieren"
+
+#: extension/src/prefs.ts:872
+msgid "Removes the udev rule and your group membership."
+msgstr "Entfernt die udev-Regel und die Gruppenmitgliedschaft."
+
+#: extension/src/prefs.ts:872
+msgid "Disable…"
+msgstr "Deaktivieren …"
+
+#: extension/src/prefs.ts:873 extension/src/widgets/ram.ts:240
+msgid "Read memory details"
+msgstr "Speicherdetails lesen"
+
+#: extension/src/prefs.ts:873
+msgid ""
+"Runs dmidecode once (asks for your password) when this machine does not "
+"expose memory module details to normal users."
+msgstr ""
+"Führt einmalig dmidecode aus (fragt nach dem Passwort), wenn dieser Rechner "
+"normalen Benutzern keine Details zu den Speichermodulen zeigt."
+
+#: extension/src/prefs.ts:873
+msgid "Read…"
+msgstr "Lesen …"
+
+#: extension/src/prefs.ts:878
+msgid "Refresh"
+msgstr "Aktualisieren"
+
+#: extension/src/prefs.ts:883
+msgid "Support"
+msgstr "Support"
+
+#: extension/src/prefs.ts:884
+msgid "Copy debug info"
+msgstr "Debug-Informationen kopieren"
+
+#: extension/src/prefs.ts:884
+msgid "Copies the capability report and versions for a bug report."
+msgstr ""
+"Kopiert den Fähigkeitenbericht und die Versionen für einen Fehlerbericht."
+
+#: extension/src/prefs.ts:884
+msgid "Copy"
+msgstr "Kopieren"
+
+#: extension/src/prefs.ts:890
+msgid "Copied"
+msgstr "Kopiert"
+
+#: extension/src/prefs.ts:902
+msgid "About"
+msgstr "Info"
+
+#: extension/src/prefs.ts:904
+msgid "Deskpulse"
+msgstr "Deskpulse"
+
+#: extension/src/prefs.ts:904
+msgid "Version"
+msgstr "Version"
+
+#: extension/src/prefs.ts:905
+msgid "Author"
+msgstr "Autor"
+
+#: extension/src/prefs.ts:906
+msgid "License"
+msgstr "Lizenz"
+
+#: extension/src/prefs.ts:907
+msgid "Source code and bug reports"
+msgstr "Quellcode und Fehlerberichte"
+
+#: extension/src/widgets/clock.ts:353 extension/src/widgets/clock.ts:567
+#: extension/src/widgets/network.ts:276
 msgid "Today"
 msgstr "Heute"
 
+#: extension/src/widgets/clock.ts:559
+msgid ""
+"No world clocks. Add cities in GNOME Clocks or list time zones in this "
+"widget’s settings."
+msgstr ""
+"Keine Weltzeituhren. Städte in GNOME Uhren hinzufügen oder Zeitzonen in den "
+"Einstellungen dieses Widgets angeben."
+
+#: extension/src/widgets/clock.ts:567
 msgid "Tomorrow"
 msgstr "Morgen"
 
+#: extension/src/widgets/clock.ts:567
 msgid "Yesterday"
 msgstr "Gestern"
 
+#: extension/src/widgets/clock.ts:596
 #, javascript-format
 msgid "W%d"
 msgstr "KW %d"
 
-msgid "Week"
-msgstr "Woche"
+#: extension/src/widgets/cpu.ts:137
+msgid "Load (1/5/15)"
+msgstr "Last (1/5/15)"
 
-msgid "CPU"
-msgstr "CPU"
-
-msgid "Load"
-msgstr "Last"
-
-msgid "Threads"
-msgstr "Threads"
-
-msgid "Status"
-msgstr "Status"
-
-msgid "Load average"
-msgstr "Durchschnittslast"
-
+#: extension/src/widgets/cpu.ts:138 extension/src/widgets/cpu.ts:199
 msgid "Uptime"
 msgstr "Laufzeit"
 
-msgid "Processes / threads"
-msgstr "Prozesse / Threads"
-
+#: extension/src/widgets/cpu.ts:139 extension/src/widgets/cpu.ts:201
 msgid "Governor"
 msgstr "Governor"
 
+#: extension/src/widgets/cpu.ts:140
+msgid "Procs / Threads"
+msgstr "Proz. / Threads"
+
+#: extension/src/widgets/cpu.ts:149 extension/src/widgets/ram.ts:118
+msgid "TOP APPS"
+msgstr "TOP-APPS"
+
+#: extension/src/widgets/cpu.ts:174
+msgid "Load"
+msgstr "Last"
+
+#: extension/src/widgets/cpu.ts:188
+msgid "Threads"
+msgstr "Threads"
+
+#: extension/src/widgets/cpu.ts:192
+msgid "Status"
+msgstr "Status"
+
+#: extension/src/widgets/cpu.ts:198
+msgid "Load average"
+msgstr "Durchschnittslast"
+
+#: extension/src/widgets/cpu.ts:200
+msgid "Processes / threads"
+msgstr "Prozesse / Threads"
+
+#: extension/src/widgets/cpu.ts:202
 msgid "Energy preference"
 msgstr "Energiepräferenz"
 
+#: extension/src/widgets/cpu.ts:203
 msgid "Turbo"
 msgstr "Turbo"
 
+#: extension/src/widgets/cpu.ts:204
 msgid "Power profile"
 msgstr "Energieprofil"
 
+#: extension/src/widgets/cpu.ts:205
 msgid "Package power"
 msgstr "Paket-Leistung"
 
+#: extension/src/widgets/cpu.ts:207 extension/src/widgets/ram.ts:150
 msgid "Top processes"
 msgstr "Top-Prozesse"
 
+#: extension/src/widgets/cpu.ts:210
 msgid "About this CPU"
 msgstr "Über diese CPU"
 
+#: extension/src/widgets/cpu.ts:234
 msgid "Model"
 msgstr "Modell"
 
+#: extension/src/widgets/cpu.ts:235
 msgid "Code name"
 msgstr "Codename"
 
+#: extension/src/widgets/cpu.ts:236
 msgid "Cores / threads"
 msgstr "Kerne / Threads"
 
+#: extension/src/widgets/cpu.ts:237
 msgid "Base / max clock"
 msgstr "Basis- / Maximaltakt"
 
+#: extension/src/widgets/cpu.ts:240
 msgid "Cache L1d / L1i"
 msgstr "Cache L1d / L1i"
 
+#: extension/src/widgets/cpu.ts:241
 msgid "Cache L2 / L3"
 msgstr "Cache L2 / L3"
 
+#: extension/src/widgets/cpu.ts:243
 msgid "Instruction sets"
 msgstr "Befehlssätze"
 
+#: extension/src/widgets/cpu.ts:244
 msgid "Microcode"
 msgstr "Mikrocode"
 
+#: extension/src/widgets/cpu.ts:246
 msgid "Power limits"
 msgstr "Leistungsgrenzen"
 
+#: extension/src/widgets/cpu.ts:249
 msgid "Mitigations"
 msgstr "Gegenmaßnahmen"
 
+#: extension/src/widgets/cpu.ts:249
 msgid "active"
 msgstr "aktiv"
 
+#: extension/src/widgets/cpu.ts:249
 msgid "not affected"
 msgstr "nicht betroffen"
 
+#: extension/src/widgets/cpu.ts:249
 msgid "open"
 msgstr "offen"
 
+#: extension/src/widgets/cpu.ts:323
 msgid "Throttling"
 msgstr "Drosselung"
 
+#: extension/src/widgets/cpu.ts:331
+msgid "Usr"
+msgstr "Ben."
+
+#: extension/src/widgets/cpu.ts:331
+msgid "Sys"
+msgstr "Sys."
+
+#: extension/src/widgets/cpu.ts:331
+msgid "IO"
+msgstr "E/A"
+
+#: extension/src/widgets/cpu.ts:361
 msgid "User"
 msgstr "Benutzer"
 
+#: extension/src/widgets/cpu.ts:361
 msgid "System"
 msgstr "System"
 
+#: extension/src/widgets/cpu.ts:361
 msgid "I/O wait"
 msgstr "E/A-Wartezeit"
 
+#: extension/src/widgets/cpu.ts:371 extension/src/widgets/cpu.ts:372
+#: extension/src/widgets/cpu.ts:373 extension/src/widgets/cpu.ts:374
+#: extension/src/widgets/gpu.ts:360 extension/src/widgets/network.ts:273
+#: extension/src/widgets/ram.ts:236 extension/src/widgets/ram.ts:347
 msgid "Not available"
 msgstr "Nicht verfügbar"
 
+#: extension/src/widgets/cpu.ts:373
 msgid "On"
 msgstr "An"
 
+#: extension/src/widgets/cpu.ts:373 extension/src/widgets/network.ts:228
+#: extension/src/widgets/ram.ts:345
 msgid "Off"
 msgstr "Aus"
 
+#: extension/src/widgets/cpu.ts:376
 msgid "Not available, see Settings → Diagnostics"
 msgstr "Nicht verfügbar, siehe Einstellungen → Diagnose"
 
+#: extension/src/widgets/cpu.ts:382 extension/src/widgets/ram.ts:355
 msgid "processes"
 msgstr "Prozesse"
 
+#: extension/src/widgets/cpu.ts:382 extension/src/widgets/ram.ts:355
 msgid "1 process"
 msgstr "1 Prozess"
 
-msgid "GPU"
-msgstr "GPU"
-
+#: extension/src/widgets/gpu.ts:147
 msgid "No graphics device found"
 msgstr "Kein Grafikgerät gefunden"
 
+#: extension/src/widgets/gpu.ts:147
 msgid "Waiting for the Deskpulse daemon…"
 msgstr "Warte auf den Deskpulse-Daemon …"
 
-msgid "Sleeping, power saving"
-msgstr "Schläft, spart Strom"
+#: extension/src/widgets/gpu.ts:219
+msgid "Sleeping"
+msgstr "Schläft"
 
-msgid "Powered down, not queried. It wakes when an app needs it."
-msgstr "Heruntergefahren, wird nicht abgefragt. Sie wacht auf, wenn eine App sie braucht."
+#: extension/src/widgets/gpu.ts:219
+msgid "Unavailable"
+msgstr "Nicht verfügbar"
 
+#: extension/src/widgets/gpu.ts:223
+msgid "Powered down, not queried. Wakes when needed."
+msgstr "Abgeschaltet, wird nicht abgefragt. Wacht bei Bedarf auf."
+
+#: extension/src/widgets/gpu.ts:302 extension/src/widgets/gpu.ts:353
 msgid "VRAM"
 msgstr "VRAM"
 
-msgid "Graphics mode (PRIME)"
-msgstr "Grafikmodus (PRIME)"
+#: extension/src/widgets/gpu.ts:307
+msgid "Mem"
+msgstr "Speicher"
 
-msgid "Driver"
-msgstr "Treiber"
+#: extension/src/widgets/gpu.ts:309
+msgid "Enc/Dec"
+msgstr "Enc/Dec"
 
-msgid "none"
-msgstr "keiner"
-
-msgid "Power state"
-msgstr "Energiezustand"
-
-msgid "Utilisation"
-msgstr "Auslastung"
-
-msgid "Memory controller"
-msgstr "Speichercontroller"
-
-msgid "Encoder / decoder"
-msgstr "Encoder / Decoder"
-
-msgid "Temperature"
-msgstr "Temperatur"
-
-msgid "Slowdown / shutdown"
-msgstr "Drosselung / Abschaltung"
-
-msgid "Junction / memory"
-msgstr "Junction / Speicher"
-
-msgid "Core clock"
-msgstr "Kerntakt"
-
-msgid "Memory clock"
-msgstr "Speichertakt"
-
-msgid "Performance state"
-msgstr "Leistungsstufe"
-
-msgid "Clock limits"
-msgstr "Taktgrenzen"
-
-msgid "None"
-msgstr "Keine"
-
-msgid "Power draw / limit"
-msgstr "Leistungsaufnahme / Grenze"
-
+#: extension/src/widgets/gpu.ts:311 extension/src/widgets/gpu.ts:361
 msgid "Fan"
 msgstr "Lüfter"
 
+#: extension/src/widgets/gpu.ts:315
+msgid "Range"
+msgstr "Bereich"
+
+#: extension/src/widgets/gpu.ts:325
+msgid "Graphics mode (PRIME)"
+msgstr "Grafikmodus (PRIME)"
+
+#: extension/src/widgets/gpu.ts:329
+msgid "Driver"
+msgstr "Treiber"
+
+#: extension/src/widgets/gpu.ts:329
+msgid "none"
+msgstr "keiner"
+
+#: extension/src/widgets/gpu.ts:330
+msgid "Power state"
+msgstr "Energiezustand"
+
+#: extension/src/widgets/gpu.ts:333
+msgid ""
+"The GPU is powered down to save battery. Deskpulse does not wake it; "
+"readings appear when an app uses it."
+msgstr ""
+"Die GPU ist abgeschaltet, um Akku zu sparen. Deskpulse weckt sie nicht; "
+"Messwerte erscheinen, sobald eine App sie nutzt."
+
+#: extension/src/widgets/gpu.ts:343
+msgid "Utilisation"
+msgstr "Auslastung"
+
+#: extension/src/widgets/gpu.ts:344
+msgid "Memory controller"
+msgstr "Speichercontroller"
+
+#: extension/src/widgets/gpu.ts:345
+msgid "Encoder / decoder"
+msgstr "Encoder / Decoder"
+
+#: extension/src/widgets/gpu.ts:351
+msgid "Slowdown / shutdown"
+msgstr "Drosselung / Abschaltung"
+
+#: extension/src/widgets/gpu.ts:352
+msgid "Junction / memory"
+msgstr "Junction / Speicher"
+
+#: extension/src/widgets/gpu.ts:354
+msgid "Core clock"
+msgstr "Kerntakt"
+
+#: extension/src/widgets/gpu.ts:355
+msgid "Memory clock"
+msgstr "Speichertakt"
+
+#: extension/src/widgets/gpu.ts:356
+msgid "Performance state"
+msgstr "Leistungsstufe"
+
+#: extension/src/widgets/gpu.ts:358
+msgid "Clock limits"
+msgstr "Taktgrenzen"
+
+#: extension/src/widgets/gpu.ts:358 extension/src/widgets/ram.ts:297
+#: extension/src/widgets/ram.ts:341
+msgid "None"
+msgstr "Keine"
+
+#: extension/src/widgets/gpu.ts:360
+msgid "Power draw / limit"
+msgstr "Leistungsaufnahme / Grenze"
+
+#: extension/src/widgets/gpu.ts:361
 msgid "Not available (laptop)"
 msgstr "Nicht verfügbar (Laptop)"
 
+#: extension/src/widgets/gpu.ts:364
 msgid "PCIe link"
 msgstr "PCIe-Link"
 
+#: extension/src/widgets/gpu.ts:368
 msgid "Processes"
 msgstr "Prozesse"
 
+#: extension/src/widgets/gpu.ts:381
 msgid "Driver version"
 msgstr "Treiberversion"
 
+#: extension/src/widgets/gpu.ts:382
 msgid "CUDA version"
 msgstr "CUDA-Version"
 
+#: extension/src/widgets/gpu.ts:383
 msgid "VBIOS"
 msgstr "VBIOS"
 
-msgid "Network"
-msgstr "Netzwerk"
-
+#: extension/src/widgets/network.ts:135
 msgid "Download"
 msgstr "Download"
 
+#: extension/src/widgets/network.ts:136
 msgid "Upload"
 msgstr "Upload"
 
-msgid "Interface"
-msgstr "Schnittstelle"
+#: extension/src/widgets/network.ts:146
+msgid "Link"
+msgstr "Verbindung"
 
+#: extension/src/widgets/network.ts:147
+msgid "Address"
+msgstr "Adresse"
+
+#: extension/src/widgets/network.ts:150
+msgid "Ping (GW / Host)"
+msgstr "Ping (GW / Host)"
+
+#: extension/src/widgets/network.ts:153
+msgid "Usage (Today / Mo)"
+msgstr "Verbrauch (heute / Mon.)"
+
+#: extension/src/widgets/network.ts:206
 msgid "Network name (SSID)"
 msgstr "Netzwerkname (SSID)"
 
+#: extension/src/widgets/network.ts:207
 msgid "Band / channel"
 msgstr "Band / Kanal"
 
+#: extension/src/widgets/network.ts:207
 msgid "channel"
 msgstr "Kanal"
 
+#: extension/src/widgets/network.ts:208
 msgid "Link rate"
 msgstr "Verbindungsrate"
 
+#: extension/src/widgets/network.ts:209
 msgid "Security"
 msgstr "Sicherheit"
 
+#: extension/src/widgets/network.ts:210
 msgid "Signal"
 msgstr "Signal"
 
+#: extension/src/widgets/network.ts:214
 msgid "IPv4"
 msgstr "IPv4"
 
+#: extension/src/widgets/network.ts:215
 msgid "IPv6"
 msgstr "IPv6"
 
+#: extension/src/widgets/network.ts:216
 msgid "Gateway"
 msgstr "Gateway"
 
+#: extension/src/widgets/network.ts:218
 msgid "DNS"
 msgstr "DNS"
 
+#: extension/src/widgets/network.ts:219
 msgid "MAC address"
 msgstr "MAC-Adresse"
 
+#: extension/src/widgets/network.ts:228 extension/src/widgets/network.ts:351
+#: extension/src/widgets/network.ts:362
 msgid "VPN"
 msgstr "VPN"
 
+#: extension/src/widgets/network.ts:228
 msgid "Connected"
 msgstr "Verbunden"
 
+#: extension/src/widgets/network.ts:229
 msgid "Metered connection"
 msgstr "Getaktete Verbindung"
 
+#: extension/src/widgets/network.ts:229
 msgid "Yes"
 msgstr "Ja"
 
+#: extension/src/widgets/network.ts:229
 msgid "No"
 msgstr "Nein"
 
+#: extension/src/widgets/network.ts:231
 msgid "no reply"
 msgstr "keine Antwort"
 
+#: extension/src/widgets/network.ts:232
 msgid "Latency to gateway"
 msgstr "Latenz zum Gateway"
 
+#: extension/src/widgets/network.ts:233
 msgid "Latency to"
 msgstr "Latenz zu"
 
+#: extension/src/widgets/network.ts:234
 msgid "Public IP"
 msgstr "Öffentliche IP"
 
+#: extension/src/widgets/network.ts:268
 msgid "Data usage tracking is off. Turn it on in Settings → Network."
-msgstr "Die Verbrauchserfassung ist aus. Aktivieren unter Einstellungen → Netzwerk."
+msgstr ""
+"Die Verbrauchserfassung ist aus. Aktivieren unter Einstellungen → Netzwerk."
 
+#: extension/src/widgets/network.ts:276
 msgid "This month"
 msgstr "Dieser Monat"
 
+#: extension/src/widgets/network.ts:276
 msgid "30 days"
 msgstr "30 Tage"
 
+#: extension/src/widgets/network.ts:293
 msgid "Downloaded"
 msgstr "Heruntergeladen"
 
+#: extension/src/widgets/network.ts:294
 msgid "Uploaded"
 msgstr "Hochgeladen"
 
+#: extension/src/widgets/network.ts:296
 msgid "Cycle started"
 msgstr "Zyklus begann"
 
+#: extension/src/widgets/network.ts:319
 msgid "Click again to erase all totals"
 msgstr "Nochmal klicken, um alle Summen zu löschen"
 
-msgid "Reset data usage"
-msgstr "Datenverbrauch zurücksetzen"
-
+#: extension/src/widgets/network.ts:343
 msgid "Not connected"
 msgstr "Nicht verbunden"
 
+#: extension/src/widgets/network.ts:347 extension/src/widgets/network.ts:425
 msgid "Wi-Fi"
 msgstr "WLAN"
 
+#: extension/src/widgets/network.ts:355
 msgid "Ethernet"
 msgstr "Ethernet"
 
+#: extension/src/widgets/network.ts:370
+msgid "Metered"
+msgstr "Getaktet"
+
+#: extension/src/widgets/nowplaying.ts:66
+#: extension/src/widgets/nowplaying.ts:106
+#: extension/src/widgets/visualizer.ts:276
+#: extension/src/widgets/visualizer.ts:491
 msgid "Nothing playing"
 msgstr "Keine Wiedergabe"
 
+#: extension/src/widgets/nowplaying.ts:106
+#: extension/src/widgets/visualizer.ts:491
 msgid "Unknown title"
 msgstr "Unbekannter Titel"
 
+#: extension/src/widgets/ram.ts:38 extension/src/widgets/ram.ts:136
 msgid "Memory"
 msgstr "Speicher"
 
-msgid "Buffers / cache"
-msgstr "Puffer / Cache"
+#: extension/src/widgets/ram.ts:94
+msgid "Cache / Buf"
+msgstr "Cache / Puffer"
 
+#: extension/src/widgets/ram.ts:95 extension/src/widgets/ram.ts:144
 msgid "Shared"
 msgstr "Gemeinsam"
 
+#: extension/src/widgets/ram.ts:96 extension/src/widgets/ram.ts:145
+#: extension/src/widgets/ram.ts:298
 msgid "Swap"
 msgstr "Auslagerung"
 
+#: extension/src/widgets/ram.ts:143
+msgid "Buffers / cache"
+msgstr "Puffer / Cache"
+
+#: extension/src/widgets/ram.ts:146
 msgid "zram"
 msgstr "zram"
 
+#: extension/src/widgets/ram.ts:147
 msgid "zswap"
 msgstr "zswap"
 
+#: extension/src/widgets/ram.ts:148
 msgid "Memory pressure (10 s)"
 msgstr "Speicherdruck (10 s)"
 
+#: extension/src/widgets/ram.ts:153
 msgid "Memory modules"
 msgstr "Speichermodule"
 
+#: extension/src/widgets/ram.ts:185
 msgid "Empty"
 msgstr "Leer"
 
-msgid "Read memory details"
-msgstr "Speicherdetails lesen"
+#: extension/src/widgets/ram.ts:206
+msgid "SMBIOS unavailable"
+msgstr "SMBIOS nicht verfügbar"
 
+#: extension/src/widgets/ram.ts:247
 msgid "Installed / usable"
 msgstr "Eingebaut / nutzbar"
 
+#: extension/src/widgets/ram.ts:251
 msgid "Board maximum"
 msgstr "Maximum des Mainboards"
 
+#: extension/src/widgets/ram.ts:252
 msgid "Channel mode"
 msgstr "Kanalmodus"
 
+#: extension/src/widgets/ram.ts:252
 msgid "worked out from"
 msgstr "abgeleitet aus"
 
+#: extension/src/widgets/ram.ts:256
 msgid "Size / type"
 msgstr "Größe / Typ"
 
+#: extension/src/widgets/ram.ts:257
 msgid "Speed (rated / running)"
 msgstr "Takt (Nennwert / aktuell)"
 
+#: extension/src/widgets/ram.ts:258
 msgid "Maker / part"
 msgstr "Hersteller / Teil"
 
+#: extension/src/widgets/ram.ts:259
 msgid "Rank / voltage"
 msgstr "Rank / Spannung"
 
+#: extension/src/widgets/ram.ts:260
 msgid "Serial"
 msgstr "Seriennummer"
 
+#: extension/src/widgets/ram.ts:289
 msgid "of"
 msgstr "von"
 
+#: extension/src/widgets/ram.ts:298
 msgid "No swap"
 msgstr "Keine Auslagerung"
 
+#: extension/src/widgets/ram.ts:343
 msgid "Not present"
 msgstr "Nicht vorhanden"
 
-msgid "Sound"
-msgstr "Klang"
-
-msgid "Show CPU model"
-msgstr "CPU-Modell anzeigen"
-
-msgid "Display the processor name on the desktop card"
-msgstr "Prozessorname auf der Desktop-Karte anzeigen"
+#: extension/src/widgets/visualizer.ts:499
+msgid "Paused"
+msgstr "Pausiert"

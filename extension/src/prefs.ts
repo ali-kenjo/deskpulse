@@ -13,24 +13,30 @@ import {normalizeAngle, shouldSwapAspect} from './viz/rotation.js';
 
 type Choice = [string, string];
 
-const GRAPH_MINUTES: Choice[] = [['1', '1 minute'], ['5', '5 minutes'], ['15', '15 minutes'], ['60', '60 minutes']];
+/**
+ * Marks a literal for xgettext (`--keyword=N_` in the Makefile) without translating it. The row helpers below and
+ * the code that reads these tables apply `_()` once, when the text is shown.
+ */
+const N_ = (s: string): string => s;
+
+const GRAPH_MINUTES: Choice[] = [['1', N_('1 minute')], ['5', N_('5 minutes')], ['15', N_('15 minutes')], ['60', N_('60 minutes')]];
 
 const VIZ_DESIGNS: Choice[] = [
-    ['pillars', 'Pillars (bars)'],
-    ['silk', 'Silk (fabric waves)'],
-    ['halo', 'Halo (radial cover)'],
-    ['aurora', 'Aurora (ambient ribbons)'],
-    ['oscilloscope', 'Oscilloscope (live waveform)'],
-    ['soundwave', 'Soundwave (scrolling waveform)'],
+    ['pillars', N_('Pillars (bars)')],
+    ['silk', N_('Silk (fabric waves)')],
+    ['halo', N_('Halo (radial cover)')],
+    ['aurora', N_('Aurora (ambient ribbons)')],
+    ['oscilloscope', N_('Oscilloscope (live waveform)')],
+    ['soundwave', N_('Soundwave (scrolling waveform)')],
 ];
 
 const VARIANTS_BY_DESIGN: Record<string, Choice[]> = {
-    pillars: [['rise', 'Rise'], ['mirror', 'Mirror'], ['led', 'LED']],
-    silk: [['single', 'Single'], ['stereo', 'Stereo Lens']],
-    halo: [['spokes', 'Spokes'], ['ring', 'Ring']],
-    aurora: [['card', 'Card'], ['edge', 'Edge strip']],
-    oscilloscope: [['line', 'Line (classic scope)'], ['dual', 'Stereo Dual'], ['fill', 'Liquid Fill']],
-    soundwave: [['mirror', 'Mirror Tape'], ['mountain', 'Smooth Horizon']],
+    pillars: [['rise', N_('Rise')], ['mirror', N_('Mirror')], ['led', N_('LED')]],
+    silk: [['single', N_('Single')], ['stereo', N_('Stereo Lens')]],
+    halo: [['spokes', N_('Spokes')], ['ring', N_('Ring')]],
+    aurora: [['card', N_('Card')], ['edge', N_('Edge strip')]],
+    oscilloscope: [['line', N_('Line (classic scope)')], ['dual', N_('Stereo Dual')], ['fill', N_('Liquid Fill')]],
+    soundwave: [['mirror', N_('Mirror Tape')], ['mountain', N_('Smooth Horizon')]],
 };
 
 const DESIGN_VARIANTS: Record<string, string> = {
@@ -43,11 +49,11 @@ const DESIGN_VARIANTS: Record<string, string> = {
 };
 
 const ORIENTATION_PRESETS: Choice[] = [
-    ['0', '0° — Normal (Bottom)'],
-    ['90', '90° — Vertical (Left edge)'],
-    ['180', '180° — Flipped (Top / hanging)'],
-    ['270', '270° — Vertical (Right edge)'],
-    ['custom', 'Custom angle'],
+    ['0', N_('0° — Normal (Bottom)')],
+    ['90', N_('90° — Vertical (Left edge)')],
+    ['180', N_('180° — Flipped (Top / hanging)')],
+    ['270', N_('270° — Vertical (Right edge)')],
+    ['custom', N_('Custom angle')],
 ];
 
 interface SurfacePreset {
@@ -60,10 +66,10 @@ interface SurfacePreset {
 }
 
 const SURFACE_PRESETS: SurfacePreset[] = [
-    {id: 'airy', label: 'Airy Glass (recommended)', theme: 'frosted', cardOpacity: 18, blur: 45, border: true},
-    {id: 'clear', label: 'Clear / Floating (no background)', theme: 'frosted', cardOpacity: 0, blur: 0, border: false},
-    {id: 'frosted', label: 'Frosted Glass (rich blur)', theme: 'frosted', cardOpacity: 34, blur: 75, border: true},
-    {id: 'native', label: 'Native GNOME', theme: 'native', cardOpacity: 92, blur: 0, border: true},
+    {id: 'airy', label: N_('Airy Glass (recommended)'), theme: 'frosted', cardOpacity: 18, blur: 45, border: true},
+    {id: 'clear', label: N_('Clear / Floating (no background)'), theme: 'frosted', cardOpacity: 0, blur: 0, border: false},
+    {id: 'frosted', label: N_('Frosted Glass (rich blur)'), theme: 'frosted', cardOpacity: 34, blur: 75, border: true},
+    {id: 'native', label: N_('Native GNOME'), theme: 'native', cardOpacity: 92, blur: 0, border: true},
 ];
 
 interface OptSpec {
@@ -79,87 +85,87 @@ interface OptSpec {
 }
 
 const COMMON: OptSpec[] = [
-    {key: 'bg-opacity', label: 'Background opacity (%, −1 = follow global)', kind: 'number', def: -1, min: -1, max: 100, step: 5, subtitle: '0 % makes this card completely clear while keeping text sharp'},
-    {key: 'show-border', label: 'Card border & shadow', kind: 'tri-bool', def: 'auto'},
-    {key: 'opacity', label: 'Content opacity (%)', kind: 'number', def: 100, min: 20, max: 100, step: 5},
+    {key: 'bg-opacity', label: N_('Background opacity (%, −1 = follow global)'), kind: 'number', def: -1, min: -1, max: 100, step: 5, subtitle: N_('0 % makes this card completely clear while keeping text sharp')},
+    {key: 'show-border', label: N_('Card border & shadow'), kind: 'tri-bool', def: 'auto'},
+    {key: 'opacity', label: N_('Content opacity (%)'), kind: 'number', def: 100, min: 20, max: 100, step: 5},
 ];
 
 function graphOpt(): OptSpec {
-    return {key: 'graph-minutes', label: 'Graph covers', kind: 'choice', def: 5, choices: GRAPH_MINUTES};
+    return {key: 'graph-minutes', label: N_('Graph covers'), kind: 'choice', def: 5, choices: GRAPH_MINUTES};
 }
 
 const OPTIONS: Record<WidgetType, OptSpec[]> = {
     cpu: [
-        {key: 'show-model', label: 'Show CPU model', kind: 'bool', def: true, subtitle: 'Display the processor name on the desktop card'},
-        {key: 'show-temp', label: 'Show temperature', kind: 'bool', def: true},
-        {key: 'show-clock', label: 'Show clock speed', kind: 'bool', def: true},
-        {key: 'show-split', label: 'Show User / System / I/O bar', kind: 'bool', def: true},
-        {key: 'show-cores', label: 'Show per-thread activity bars', kind: 'bool', def: true},
-        {key: 'show-meta', label: 'Show load, uptime, governor & process counts', kind: 'bool', def: true},
-        {key: 'show-procs', label: 'Show top apps on large cards', kind: 'bool', def: true},
-        {key: 'show-graph', label: 'Show history graph', kind: 'bool', def: true},
+        {key: 'show-model', label: N_('Show CPU model'), kind: 'bool', def: true, subtitle: N_('Display the processor name on the desktop card')},
+        {key: 'show-temp', label: N_('Show temperature'), kind: 'bool', def: true},
+        {key: 'show-clock', label: N_('Show clock speed'), kind: 'bool', def: true},
+        {key: 'show-split', label: N_('Show User / System / I/O bar'), kind: 'bool', def: true},
+        {key: 'show-cores', label: N_('Show per-thread activity bars'), kind: 'bool', def: true},
+        {key: 'show-meta', label: N_('Show load, uptime, governor & process counts'), kind: 'bool', def: true},
+        {key: 'show-procs', label: N_('Show top apps on large cards'), kind: 'bool', def: true},
+        {key: 'show-graph', label: N_('Show history graph'), kind: 'bool', def: true},
         graphOpt(),
-        {key: 'warn-cpu_temp', label: 'Temperature warning (°C, 0 = automatic)', kind: 'number', def: 0, min: 0, max: 130, step: 1},
-        {key: 'crit-cpu_temp', label: 'Temperature critical (°C, 0 = automatic)', kind: 'number', def: 0, min: 0, max: 130, step: 1},
-        {key: 'warn-cpu_high', label: 'Usage warning (%)', kind: 'number', def: 0, min: 0, max: 100, step: 1, subtitle: '0 = default (80)'},
-        {key: 'crit-cpu_high', label: 'Usage critical (%)', kind: 'number', def: 0, min: 0, max: 100, step: 1, subtitle: '0 = default (95)'},
+        {key: 'warn-cpu_temp', label: N_('Temperature warning (°C, 0 = automatic)'), kind: 'number', def: 0, min: 0, max: 130, step: 1},
+        {key: 'crit-cpu_temp', label: N_('Temperature critical (°C, 0 = automatic)'), kind: 'number', def: 0, min: 0, max: 130, step: 1},
+        {key: 'warn-cpu_high', label: N_('Usage warning (%)'), kind: 'number', def: 0, min: 0, max: 100, step: 1, subtitle: N_('0 = default (80)')},
+        {key: 'crit-cpu_high', label: N_('Usage critical (%)'), kind: 'number', def: 0, min: 0, max: 100, step: 1, subtitle: N_('0 = default (95)')},
     ],
     ram: [
-        {key: 'show-breakdown', label: 'Show available, cache, shared & swap grid', kind: 'bool', def: true},
-        {key: 'show-hw', label: 'Show memory spec & PSI pressure', kind: 'bool', def: true},
-        {key: 'show-procs', label: 'Show top apps on large cards', kind: 'bool', def: true},
-        {key: 'show-swap', label: 'Show swap (compact cards)', kind: 'bool', def: true},
-        {key: 'show-graph', label: 'Show history graph', kind: 'bool', def: true},
+        {key: 'show-breakdown', label: N_('Show available, cache, shared & swap grid'), kind: 'bool', def: true},
+        {key: 'show-hw', label: N_('Show memory spec & PSI pressure'), kind: 'bool', def: true},
+        {key: 'show-procs', label: N_('Show top apps on large cards'), kind: 'bool', def: true},
+        {key: 'show-swap', label: N_('Show swap (compact cards)'), kind: 'bool', def: true},
+        {key: 'show-graph', label: N_('Show history graph'), kind: 'bool', def: true},
         graphOpt(),
-        {key: 'warn-ram_pct', label: 'Usage warning (%)', kind: 'number', def: 0, min: 0, max: 100, step: 1, subtitle: '0 = default (80)'},
-        {key: 'crit-ram_pct', label: 'Usage critical (%)', kind: 'number', def: 0, min: 0, max: 100, step: 1, subtitle: '0 = default (92)'},
+        {key: 'warn-ram_pct', label: N_('Usage warning (%)'), kind: 'number', def: 0, min: 0, max: 100, step: 1, subtitle: N_('0 = default (80)')},
+        {key: 'crit-ram_pct', label: N_('Usage critical (%)'), kind: 'number', def: 0, min: 0, max: 100, step: 1, subtitle: N_('0 = default (92)')},
     ],
     gpu: [
-        {key: 'gpu-layout', label: 'Multi-GPU layout', kind: 'choice', def: 'stacked', choices: [['stacked', 'Stacked (all GPUs visible)'], ['tabs', 'Tabs (one GPU at a time)']]},
-        {key: 'show-temp', label: 'Show temperature', kind: 'bool', def: true},
-        {key: 'show-clock', label: 'Show clock speed', kind: 'bool', def: true},
-        {key: 'show-details', label: 'Show power, memory clock & link details', kind: 'bool', def: true},
-        {key: 'show-graph', label: 'Show history graph', kind: 'bool', def: true},
+        {key: 'gpu-layout', label: N_('Multi-GPU layout'), kind: 'choice', def: 'stacked', choices: [['stacked', N_('Stacked (all GPUs visible)')], ['tabs', N_('Tabs (one GPU at a time)')]]},
+        {key: 'show-temp', label: N_('Show temperature'), kind: 'bool', def: true},
+        {key: 'show-clock', label: N_('Show clock speed'), kind: 'bool', def: true},
+        {key: 'show-details', label: N_('Show power, memory clock & link details'), kind: 'bool', def: true},
+        {key: 'show-graph', label: N_('Show history graph'), kind: 'bool', def: true},
         graphOpt(),
-        {key: 'gpu-ids', label: 'GPUs to show', kind: 'text', def: '', subtitle: 'Comma-separated ids such as pci:0000:01:00.0; empty shows all'},
-        {key: 'warn-gpu_temp', label: 'Temperature warning (°C, 0 = automatic)', kind: 'number', def: 0, min: 0, max: 130, step: 1},
-        {key: 'crit-gpu_temp', label: 'Temperature critical (°C, 0 = automatic)', kind: 'number', def: 0, min: 0, max: 130, step: 1},
+        {key: 'gpu-ids', label: N_('GPUs to show'), kind: 'text', def: '', subtitle: N_('Comma-separated ids such as pci:0000:01:00.0; empty shows all')},
+        {key: 'warn-gpu_temp', label: N_('Temperature warning (°C, 0 = automatic)'), kind: 'number', def: 0, min: 0, max: 130, step: 1},
+        {key: 'crit-gpu_temp', label: N_('Temperature critical (°C, 0 = automatic)'), kind: 'number', def: 0, min: 0, max: 130, step: 1},
     ],
     clock: [
-        {key: 'style', label: 'Style', kind: 'choice', def: 'digital', choices: [['digital', 'Digital'], ['analog', 'Analog']]},
-        {key: 'hour-format', label: 'Hours', kind: 'choice', def: 'system', choices: [['system', 'Follow GNOME'], ['24', '24-hour'], ['12', '12-hour']]},
-        {key: 'seconds', label: 'Show seconds', kind: 'bool', def: false},
-        {key: 'week-number', label: 'Show ISO week number', kind: 'bool', def: true},
-        {key: 'show-calendar', label: 'Show mini month calendar', kind: 'bool', def: true},
-        {key: 'show-world-clocks', label: 'Show world clocks on desktop card', kind: 'bool', def: true},
-        {key: 'second-hand', label: 'Analog second hand', kind: 'bool', def: true},
-        {key: 'smooth-seconds', label: 'Smooth second hand (otherwise it ticks)', kind: 'bool', def: false},
-        {key: 'world-clocks', label: 'World clocks', kind: 'text', def: '', subtitle: 'Empty uses the cities from GNOME Clocks. Or list Name=Zone, e.g. Tokyo=Asia/Tokyo, New York=America/New_York'},
+        {key: 'style', label: N_('Style'), kind: 'choice', def: 'digital', choices: [['digital', N_('Digital')], ['analog', N_('Analog')]]},
+        {key: 'hour-format', label: N_('Hours'), kind: 'choice', def: 'system', choices: [['system', N_('Follow GNOME')], ['24', N_('24-hour')], ['12', N_('12-hour')]]},
+        {key: 'seconds', label: N_('Show seconds'), kind: 'bool', def: false},
+        {key: 'week-number', label: N_('Show ISO week number'), kind: 'bool', def: true},
+        {key: 'show-calendar', label: N_('Show mini month calendar'), kind: 'bool', def: true},
+        {key: 'show-world-clocks', label: N_('Show world clocks on desktop card'), kind: 'bool', def: true},
+        {key: 'second-hand', label: N_('Analog second hand'), kind: 'bool', def: true},
+        {key: 'smooth-seconds', label: N_('Smooth second hand (otherwise it ticks)'), kind: 'bool', def: false},
+        {key: 'world-clocks', label: N_('World clocks'), kind: 'text', def: '', subtitle: N_('Empty uses the cities from GNOME Clocks. Or list Name=Zone, e.g. Tokyo=Asia/Tokyo, New York=America/New_York')},
     ],
     visualizer: [
         // Design, Variant, Orientation & Rotation are built with linked rows in widgetPage().
-        {key: 'color-mode', label: 'Colours', kind: 'choice', def: 'accent', choices: [['accent', 'Accent'], ['spectrum', 'Spectrum'], ['album', 'Album art']]},
-        {key: 'show-info-bar', label: 'Show compact now-playing bar', kind: 'bool', def: true, subtitle: 'Non-clickable track title, artist & progress bar when media plays'},
-        {key: 'source', label: 'Audio source', kind: 'text', def: '', subtitle: 'default, sink:NODE_NAME or input:NODE_NAME; empty uses the audio default'},
-        {key: 'sensitivity', label: 'Sensitivity (0 = automatic)', kind: 'number', def: 0, min: 0, max: 8, step: 0.1},
-        {key: 'smooth', label: 'Snappy ↔ Smooth (0.6 – 1.6)', kind: 'number', def: 1, min: 0.6, max: 1.6, step: 0.1},
-        {key: 'fmin', label: 'Lowest frequency (Hz)', kind: 'number', def: 30, min: 20, max: 2000, step: 10},
-        {key: 'fmax', label: 'Highest frequency (Hz)', kind: 'number', def: 16000, min: 500, max: 20000, step: 100},
-        {key: 'fps', label: 'Frame-rate cap', kind: 'choice', def: 30, choices: [['15', '15 fps (lightest)'], ['30', '30 fps'], ['60', '60 fps (heaviest)']]},
-        {key: 'now-playing', label: 'Show now playing in the expanded view', kind: 'bool', def: true},
-        {key: 'edge', label: 'Aurora edge strip position', kind: 'choice', def: 'bottom', choices: [['bottom', 'Bottom edge'], ['top', 'Top edge'], ['left', 'Left edge'], ['right', 'Right edge']]},
+        {key: 'color-mode', label: N_('Colours'), kind: 'choice', def: 'accent', choices: [['accent', N_('Accent')], ['spectrum', N_('Spectrum')], ['album', N_('Album art')]]},
+        {key: 'show-info-bar', label: N_('Show compact now-playing bar'), kind: 'bool', def: true, subtitle: N_('Non-clickable track title, artist & progress bar when media plays')},
+        {key: 'source', label: N_('Audio source'), kind: 'text', def: '', subtitle: N_('default, sink:NODE_NAME or input:NODE_NAME; empty uses the audio default')},
+        {key: 'sensitivity', label: N_('Sensitivity (0 = automatic)'), kind: 'number', def: 0, min: 0, max: 8, step: 0.1},
+        {key: 'smooth', label: N_('Snappy ↔ Smooth (0.6 – 1.6)'), kind: 'number', def: 1, min: 0.6, max: 1.6, step: 0.1},
+        {key: 'fmin', label: N_('Lowest frequency (Hz)'), kind: 'number', def: 30, min: 20, max: 2000, step: 10},
+        {key: 'fmax', label: N_('Highest frequency (Hz)'), kind: 'number', def: 16000, min: 500, max: 20000, step: 100},
+        {key: 'fps', label: N_('Frame-rate cap'), kind: 'choice', def: 30, choices: [['15', N_('15 fps (lightest)')], ['30', N_('30 fps')], ['60', N_('60 fps (heaviest)')]]},
+        {key: 'now-playing', label: N_('Show now playing in the expanded view'), kind: 'bool', def: true},
+        {key: 'edge', label: N_('Aurora edge strip position'), kind: 'choice', def: 'bottom', choices: [['bottom', N_('Bottom edge')], ['top', N_('Top edge')], ['left', N_('Left edge')], ['right', N_('Right edge')]]},
     ],
     network: [
-        {key: 'show-details', label: 'Show link specs & IP address', kind: 'bool', def: true},
-        {key: 'show-latency', label: 'Show live gateway & host latency', kind: 'bool', def: true},
-        {key: 'show-usage', label: 'Show today & monthly data usage', kind: 'bool', def: true},
-        {key: 'show-graph', label: 'Show history graph', kind: 'bool', def: true},
+        {key: 'show-details', label: N_('Show link specs & IP address'), kind: 'bool', def: true},
+        {key: 'show-latency', label: N_('Show live gateway & host latency'), kind: 'bool', def: true},
+        {key: 'show-usage', label: N_('Show today & monthly data usage'), kind: 'bool', def: true},
+        {key: 'show-graph', label: N_('Show history graph'), kind: 'bool', def: true},
         graphOpt(),
     ],
 };
 
 const TYPE_TITLES: Record<WidgetType, string> = {
-    cpu: 'CPU', ram: 'RAM', gpu: 'GPU', clock: 'Time & Date', visualizer: 'Sound', network: 'Network',
+    cpu: N_('CPU'), ram: N_('RAM'), gpu: N_('GPU'), clock: N_('Time & Date'), visualizer: N_('Sound'), network: N_('Network'),
 };
 
 const TYPE_ICONS: Record<WidgetType, string> = {
@@ -167,13 +173,14 @@ const TYPE_ICONS: Record<WidgetType, string> = {
     clock: 'preferences-system-time-symbolic', visualizer: 'audio-x-generic-symbolic', network: 'network-wireless-symbolic',
 };
 
-const ALERT_RULES: Array<{key: string; label: string; unit: string; hasThreshold: boolean}> = [
-    {key: 'cpu_temp', label: 'CPU temperature', unit: '°C', hasThreshold: true},
-    {key: 'gpu_temp', label: 'GPU temperature', unit: '°C', hasThreshold: true},
-    {key: 'ram_pct', label: 'Memory used', unit: '%', hasThreshold: true},
-    {key: 'swap_pct', label: 'Swap used', unit: '%', hasThreshold: true},
-    {key: 'cpu_high', label: 'CPU staying high', unit: '%', hasThreshold: true},
-    {key: 'net_lost', label: 'Network lost', unit: '', hasThreshold: false},
+/** `limit` titles the threshold row; rules without one have no threshold. */
+const ALERT_RULES: Array<{key: string; label: string; limit?: string}> = [
+    {key: 'cpu_temp', label: N_('CPU temperature'), limit: N_('Limit (°C)')},
+    {key: 'gpu_temp', label: N_('GPU temperature'), limit: N_('Limit (°C)')},
+    {key: 'ram_pct', label: N_('Memory used'), limit: N_('Limit (%)')},
+    {key: 'swap_pct', label: N_('Swap used'), limit: N_('Limit (%)')},
+    {key: 'cpu_high', label: N_('CPU staying high'), limit: N_('Limit (%)')},
+    {key: 'net_lost', label: N_('Network lost')},
 ];
 
 const ALERT_DEFAULTS: Record<string, {threshold: number; duration_s: number; hysteresis: number; cooldown_s: number}> = {
@@ -387,7 +394,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
     }
 
     private generalPage(prefs: Prefs): Adw.PreferencesPage {
-        const page = this.page('general', 'General', 'preferences-system-symbolic');
+        const page = this.page('general', N_('General'), 'preferences-system-symbolic');
         const look = mkGroup(_('Look & Transparency'));
 
         let syncing = false;
@@ -400,8 +407,8 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
             return hit ? hit.id : 'custom';
         };
 
-        const presetChoices: Choice[] = [...SURFACE_PRESETS.map((p): Choice => [p.id, p.label]), ['custom', 'Custom']];
-        const presetRow = mkChoiceRow('Surface style', 'One-click presets for transparency and glass blur; fine-tune below.', presetChoices, matchPreset(), id => {
+        const presetChoices: Choice[] = [...SURFACE_PRESETS.map((p): Choice => [p.id, p.label]), ['custom', N_('Custom')]];
+        const presetRow = mkChoiceRow(N_('Surface style'), N_('One-click presets for transparency and glass blur; fine-tune below.'), presetChoices, matchPreset(), id => {
             if (syncing) return;
             const p = SURFACE_PRESETS.find(x => x.id === id);
             if (!p) return;
@@ -424,22 +431,22 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
             syncing = false;
         };
 
-        const themeRow = mkChoiceRow('Theme', 'Frosted Glass blurs the wallpaper underneath; Native GNOME uses Adwaita card styling.', [['frosted', 'Frosted Glass'], ['native', 'Native GNOME']], prefs.str('theme'), v => {
+        const themeRow = mkChoiceRow(N_('Theme'), N_('Frosted Glass blurs the wallpaper underneath; Native GNOME uses Adwaita card styling.'), [['frosted', N_('Frosted Glass')], ['native', N_('Native GNOME')]], prefs.str('theme'), v => {
             if (syncing) return;
             prefs.setStr('theme', v);
             syncPreset();
         });
-        const bgOpRow = mkSpin('Background opacity (%)', '0 % is completely transparent (text stays 100 % crisp).', prefs.int('card-opacity'), 0, 100, 5, v => {
+        const bgOpRow = mkSpin(N_('Background opacity (%)'), N_('0 % is completely transparent (text stays 100 % crisp).'), prefs.int('card-opacity'), 0, 100, 5, v => {
             if (syncing) return;
             prefs.gs.set_int('card-opacity', Math.round(v));
             syncPreset();
         });
-        const blurRow = mkSpin('Blur strength (%)', 'Frosted Glass only. 0 % uses pure live transparency with no blur.', prefs.int('blur-strength'), 0, 100, 5, v => {
+        const blurRow = mkSpin(N_('Blur strength (%)'), N_('Frosted Glass only. 0 % uses pure live transparency with no blur.'), prefs.int('blur-strength'), 0, 100, 5, v => {
             if (syncing) return;
             prefs.gs.set_int('blur-strength', Math.round(v));
             syncPreset();
         });
-        const borderRow = mkSwitch('Show card border & shadow', 'Turn off for frameless floating widgets directly on the wallpaper.', prefs.bool('card-border'), v => {
+        const borderRow = mkSwitch(N_('Show card border & shadow'), N_('Turn off for frameless floating widgets directly on the wallpaper.'), prefs.bool('card-border'), v => {
             if (syncing) return;
             prefs.setBool('card-border', v);
             syncPreset();
@@ -450,26 +457,26 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         look.add(bgOpRow);
         look.add(blurRow);
         look.add(borderRow);
-        look.add(mkSpin('Content opacity (%)', 'Fades text, graphs and visualizers as well as the card.', prefs.int('opacity'), 20, 100, 5, v => prefs.gs.set_int('opacity', Math.round(v))));
-        look.add(mkEntry('Accent colour override', prefs.str('accent-override'), v => prefs.setStr('accent-override', v), 'Empty follows the GNOME accent colour. Use a CSS colour such as #3584e4.'));
-        look.add(mkSpin('Global scale (%)', undefined, prefs.int('scale'), 75, 200, 5, v => prefs.gs.set_int('scale', Math.round(v))));
+        look.add(mkSpin(N_('Content opacity (%)'), N_('Fades text, graphs and visualizers as well as the card.'), prefs.int('opacity'), 20, 100, 5, v => prefs.gs.set_int('opacity', Math.round(v))));
+        look.add(mkEntry(N_('Accent colour override'), prefs.str('accent-override'), v => prefs.setStr('accent-override', v), N_('Empty follows the GNOME accent colour. Use a CSS colour such as #3584e4.')));
+        look.add(mkSpin(N_('Global scale (%)'), undefined, prefs.int('scale'), 75, 200, 5, v => prefs.gs.set_int('scale', Math.round(v))));
         page.add(look);
 
         const units = mkGroup(_('Units'));
-        units.add(mkChoiceRow('Temperature', undefined, [['c', '°C'], ['f', '°F']], prefs.str('temperature-unit'), v => prefs.setStr('temperature-unit', v)));
-        units.add(mkChoiceRow('Network speed', undefined, [['bytes', 'Bytes per second'], ['bits', 'Bits per second']], prefs.str('network-units'), v => prefs.setStr('network-units', v)));
+        units.add(mkChoiceRow(N_('Temperature'), undefined, [['c', '°C'], ['f', '°F']], prefs.str('temperature-unit'), v => prefs.setStr('temperature-unit', v)));
+        units.add(mkChoiceRow(N_('Network speed'), undefined, [['bytes', N_('Bytes per second')], ['bits', N_('Bits per second')]], prefs.str('network-units'), v => prefs.setStr('network-units', v)));
         page.add(units);
 
         const poll = mkGroup(_('Polling'), _('How often data is read. Slower polling saves power.'));
-        const modeRow = mkChoiceRow('Mode', 'Automatic polls every second and slows down on battery.', [['auto', 'Automatic (battery saver)'], ['normal', 'Normal (1 s)'], ['custom', 'Custom']], prefs.str('poll-mode'), v => prefs.setStr('poll-mode', v));
+        const modeRow = mkChoiceRow(N_('Mode'), N_('Automatic polls every second and slows down on battery.'), [['auto', N_('Automatic (battery saver)')], ['normal', N_('Normal (1 s)')], ['custom', N_('Custom')]], prefs.str('poll-mode'), v => prefs.setStr('poll-mode', v));
         poll.add(modeRow);
-        poll.add(mkSpin('Custom interval (ms)', undefined, prefs.int('poll-custom-ms'), 250, 60000, 250, v => prefs.gs.set_int('poll-custom-ms', Math.round(v))));
-        poll.add(mkSwitch('Pause while locked', 'When off, data keeps updating on the lock screen (it is not shown there).', prefs.bool('pause-while-locked'), v => prefs.setBool('pause-while-locked', v)));
+        poll.add(mkSpin(N_('Custom interval (ms)'), undefined, prefs.int('poll-custom-ms'), 250, 60000, 250, v => prefs.gs.set_int('poll-custom-ms', Math.round(v))));
+        poll.add(mkSwitch(N_('Pause while locked'), N_('When off, data keeps updating on the lock screen (it is not shown there).'), prefs.bool('pause-while-locked'), v => prefs.setBool('pause-while-locked', v)));
         page.add(poll);
 
         const io = mkGroup(_('Settings backup'));
-        io.add(actionRow('Export settings', 'Save all settings and the widget layout to a JSON file.', 'Export…', b => void this.exportSettings(prefs, b)));
-        io.add(actionRow('Import settings', 'Load a file saved with Export.', 'Import…', b => void this.importSettings(prefs, b)));
+        io.add(actionRow(N_('Export settings'), N_('Save all settings and the widget layout to a JSON file.'), N_('Export…'), b => void this.exportSettings(prefs, b)));
+        io.add(actionRow(N_('Import settings'), N_('Load a file saved with Export.'), N_('Import…'), b => void this.importSettings(prefs, b)));
         page.add(io);
         return page;
     }
@@ -525,15 +532,15 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
     }
 
     private layoutPage(prefs: Prefs): Adw.PreferencesPage {
-        const page = this.page('layout', 'Layout', 'view-grid-symbolic');
+        const page = this.page('layout', N_('Layout'), 'view-grid-symbolic');
         const g = mkGroup(_('Arranging widgets'));
-        g.add(actionRow('Edit layout', 'Drag, resize, rotate visualizers, add and remove widgets right on the desktop.', 'Start editing', () => prefs.setBool('edit-mode', true)));
-        g.add(mkEntry('Edit-mode shortcut', prefs.gs.get_strv('edit-shortcut')[0] ?? '', v => prefs.gs.set_strv('edit-shortcut', v ? [v] : []), 'For example <Super><Alt>w'));
-        g.add(mkSpin('Snap grid (px)', undefined, prefs.int('grid-size'), 4, 32, 2, v => prefs.gs.set_int('grid-size', Math.round(v))));
-        g.add(mkChoiceRow('Click on a locked widget', '“Click-through” lets desktop clicks pass straight through widgets.', [['none', 'Click-through (non-clickable)'], ['expand', 'Expands extra details']], prefs.str('click-action'), v => prefs.setStr('click-action', v)));
+        g.add(actionRow(N_('Edit layout'), N_('Drag, resize, rotate visualizers, add and remove widgets right on the desktop.'), N_('Start editing'), () => prefs.setBool('edit-mode', true)));
+        g.add(mkEntry(N_('Edit-mode shortcut'), prefs.gs.get_strv('edit-shortcut')[0] ?? '', v => prefs.gs.set_strv('edit-shortcut', v ? [v] : []), N_('For example <Super><Alt>w')));
+        g.add(mkSpin(N_('Snap grid (px)'), undefined, prefs.int('grid-size'), 4, 32, 2, v => prefs.gs.set_int('grid-size', Math.round(v))));
+        g.add(mkChoiceRow(N_('Click on a locked widget'), N_('“Click-through” lets desktop clicks pass straight through widgets.'), [['none', N_('Click-through (non-clickable)')], ['expand', N_('Expands extra details')]], prefs.str('click-action'), v => prefs.setStr('click-action', v)));
         page.add(g);
         const r = mkGroup(_('Reset'));
-        r.add(actionRow('Reset layout', 'Remove all widgets from this monitor setup and place the default set again.', 'Reset', () => {
+        r.add(actionRow(N_('Reset layout'), N_('Remove all widgets from this monitor setup and place the default set again.'), N_('Reset'), () => {
             const f = prefs.readLayout();
             if (f.last) delete f.setups[f.last];
             prefs.writeLayout(f);
@@ -564,7 +571,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
                     break;
                 case 'tri-bool': {
                     const curStr = rec.opts[spec.key] === true ? 'on' : rec.opts[spec.key] === false ? 'off' : 'auto';
-                    exp.add_row(mkChoiceRow(spec.label, spec.subtitle, [['auto', 'Follow global'], ['on', 'Always show'], ['off', 'Borderless']], curStr, v => {
+                    exp.add_row(mkChoiceRow(spec.label, spec.subtitle, [['auto', N_('Follow global')], ['on', N_('Always show')], ['off', N_('Borderless')]], curStr, v => {
                         editor.setOpt(rec.id, spec.key, v === 'on' ? true : v === 'off' ? false : undefined);
                     }));
                     break;
@@ -608,7 +615,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
             if (it) editor.setOpt(rec.id, 'variant', it[0]);
         });
 
-        const designRow = mkChoiceRow('Design', 'Pillars/Silk/Halo/Aurora show frequencies; Oscilloscope & Soundwave show waveforms.', VIZ_DESIGNS, curDesign, v => {
+        const designRow = mkChoiceRow(N_('Design'), N_('Pillars/Silk/Halo/Aurora show frequencies; Oscilloscope & Soundwave show waveforms.'), VIZ_DESIGNS, curDesign, v => {
             curDesign = v;
             const defVar = DESIGN_VARIANTS[v] ?? 'rise';
             editor.setOpt(rec.id, 'design', v);
@@ -622,7 +629,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         const presetOf = (deg: number) => (deg === 0 || deg === 90 || deg === 180 || deg === 270 ? String(deg) : 'custom');
         let syncingRot = false;
 
-        const angleRow = mkSpin('Rotation angle (°)', 'Fine angle for any orientation (0–355°). 90°/270° auto-swaps card width & height.', initialDeg, 0, 355, 5, v => {
+        const angleRow = mkSpin(N_('Rotation angle (°)'), N_('Fine angle for any orientation (0–355°). 90°/270° auto-swaps card width & height.'), initialDeg, 0, 355, 5, v => {
             if (syncingRot) return;
             const deg = normalizeAngle(v);
             syncingRot = true;
@@ -632,7 +639,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
             editor.setOpt(rec.id, 'rotation', deg);
         });
 
-        const orientRow = mkChoiceRow('Orientation', 'Flip upside down (180°) or dock vertically along a screen edge (90° / 270°).', ORIENTATION_PRESETS, presetOf(initialDeg), v => {
+        const orientRow = mkChoiceRow(N_('Orientation'), N_('Flip upside down (180°) or dock vertically along a screen edge (90° / 270°).'), ORIENTATION_PRESETS, presetOf(initialDeg), v => {
             if (syncingRot || v === 'custom') return;
             const deg = Number(v);
             syncingRot = true;
@@ -646,11 +653,11 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
     }
 
     private audioPage(prefs: Prefs): Adw.PreferencesPage {
-        const page = this.page('audio', 'Audio', 'audio-speakers-symbolic');
+        const page = this.page('audio', N_('Audio'), 'audio-speakers-symbolic');
         const g = mkGroup(_('Sound visualizer defaults'), _('Used by new visualizers; each widget can override them.'));
-        g.add(mkChoiceRow('Default design', undefined, VIZ_DESIGNS, prefs.str('audio-default-style'), v => prefs.setStr('audio-default-style', v)));
-        g.add(mkSpin('Sensitivity (0 = automatic)', undefined, prefs.dbl('audio-sensitivity'), 0, 8, 0.1, v => prefs.gs.set_double('audio-sensitivity', v)));
-        g.add(mkChoiceRow('Frame-rate cap', 'At most 30 fps on battery. Higher frame rates use more GNOME Shell CPU.', [['15', '15 fps (lightest)'], ['30', '30 fps'], ['60', '60 fps (heaviest)']], String(prefs.int('audio-fps')), v => prefs.gs.set_int('audio-fps', Number(v))));
+        g.add(mkChoiceRow(N_('Default design'), undefined, VIZ_DESIGNS, prefs.str('audio-default-style'), v => prefs.setStr('audio-default-style', v)));
+        g.add(mkSpin(N_('Sensitivity (0 = automatic)'), undefined, prefs.dbl('audio-sensitivity'), 0, 8, 0.1, v => prefs.gs.set_double('audio-sensitivity', v)));
+        g.add(mkChoiceRow(N_('Frame-rate cap'), N_('At most 30 fps on battery. Higher frame rates use more GNOME Shell CPU.'), [['15', N_('15 fps (lightest)')], ['30', N_('30 fps')], ['60', N_('60 fps (heaviest)')]], String(prefs.int('audio-fps')), v => prefs.gs.set_int('audio-fps', Number(v))));
         const sourceRow = plain(new Adw.ComboRow(), _('Audio source'), _('Output devices are monitored while they play; inputs use the microphone.'));
         const sources: Choice[] = [['default', _('Default output')]];
         const savedSource = prefs.str('audio-source');
@@ -678,16 +685,16 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         g.add(sourceRow);
         page.add(g);
         const m = mkGroup(_('Now playing'));
-        m.add(mkSwitch('Show now playing', 'Title, artist, album and playback progress from media players.', prefs.bool('media-enabled'), v => prefs.setBool('media-enabled', v)));
-        m.add(mkSwitch('Download album art from the internet', 'When a player gives an https address for the cover, fetch and cache it. Local covers always work.', prefs.bool('fetch-remote-art'), v => prefs.setBool('fetch-remote-art', v)));
+        m.add(mkSwitch(N_('Show now playing'), N_('Title, artist, album and playback progress from media players.'), prefs.bool('media-enabled'), v => prefs.setBool('media-enabled', v)));
+        m.add(mkSwitch(N_('Download album art from the internet'), N_('When a player gives an https address for the cover, fetch and cache it. Local covers always work.'), prefs.bool('fetch-remote-art'), v => prefs.setBool('fetch-remote-art', v)));
         page.add(m);
         return page;
     }
 
     private networkPage(prefs: Prefs): Adw.PreferencesPage {
-        const page = this.page('network', 'Network', 'network-wireless-symbolic');
+        const page = this.page('network', N_('Network'), 'network-wireless-symbolic');
         const g = mkGroup(_('Connection'));
-        const ifaces: Choice[] = [['auto', 'Automatic (default route)']];
+        const ifaces: Choice[] = [['auto', N_('Automatic (default route)')]];
         try {
             const dir = Gio.File.new_for_path('/sys/class/net');
             const en = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
@@ -701,18 +708,18 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         }
         const savedIface = prefs.str('net-interface');
         if (savedIface && !ifaces.some(i => i[0] === savedIface)) ifaces.push([savedIface, savedIface]);
-        g.add(mkChoiceRow('Interface', undefined, ifaces, savedIface, v => prefs.setStr('net-interface', v)));
-        g.add(mkEntry('Latency host', prefs.str('ping-host'), v => prefs.setStr('ping-host', v), 'Host or address probed for latency'));
+        g.add(mkChoiceRow(N_('Interface'), undefined, ifaces, savedIface, v => prefs.setStr('net-interface', v)));
+        g.add(mkEntry(N_('Latency host'), prefs.str('ping-host'), v => prefs.setStr('ping-host', v), N_('Host or address probed for latency')));
         page.add(g);
         const ip = mkGroup(_('Public IP address'), _('Off by default. When on, the lookup service learns your public address.'));
-        ip.add(mkSwitch('Look up public IP', undefined, prefs.bool('public-ip'), v => prefs.setBool('public-ip', v)));
-        ip.add(mkEntry('Lookup service (https)', prefs.str('public-ip-url'), v => prefs.setStr('public-ip-url', v)));
+        ip.add(mkSwitch(N_('Look up public IP'), undefined, prefs.bool('public-ip'), v => prefs.setBool('public-ip', v)));
+        ip.add(mkEntry(N_('Lookup service (https)'), prefs.str('public-ip-url'), v => prefs.setStr('public-ip-url', v)));
         page.add(ip);
         const u = mkGroup(_('Data usage'));
-        u.add(mkSwitch('Keep daily and monthly totals', 'Stored in ~/.local/state/deskpulse/', prefs.bool('usage-enabled'), v => prefs.setBool('usage-enabled', v)));
-        u.add(mkSpin('Monthly cycle starts on day', undefined, prefs.int('usage-cycle-day'), 1, 28, 1, v => prefs.gs.set_int('usage-cycle-day', Math.round(v))));
+        u.add(mkSwitch(N_('Keep daily and monthly totals'), N_('Stored in ~/.local/state/deskpulse/'), prefs.bool('usage-enabled'), v => prefs.setBool('usage-enabled', v)));
+        u.add(mkSpin(N_('Monthly cycle starts on day'), undefined, prefs.int('usage-cycle-day'), 1, 28, 1, v => prefs.gs.set_int('usage-cycle-day', Math.round(v))));
         let armed = 0;
-        u.add(actionRow('Reset data usage', 'Erase all stored totals. This cannot be undone.', 'Reset', b => {
+        u.add(actionRow(N_('Reset data usage'), N_('Erase all stored totals. This cannot be undone.'), N_('Reset'), b => {
             if (!armed) {
                 b.label = _('Click again to erase');
                 armed = this.addTimer(GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
@@ -738,9 +745,9 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
     }
 
     private alertsPage(prefs: Prefs): Adw.PreferencesPage {
-        const page = this.page('alerts', 'Alerts', 'preferences-system-notifications-symbolic');
+        const page = this.page('alerts', N_('Alerts'), 'preferences-system-notifications-symbolic');
         const g = mkGroup(_('Notifications'));
-        g.add(mkSwitch('Show alert notifications', 'The same limits colour the widgets yellow and red.', prefs.bool('alerts-enabled'), v => prefs.setBool('alerts-enabled', v)));
+        g.add(mkSwitch(N_('Show alert notifications'), N_('The same limits colour the widgets yellow and red.'), prefs.bool('alerts-enabled'), v => prefs.setBool('alerts-enabled', v)));
         page.add(g);
         let rules: Record<string, Record<string, number | boolean>> = {};
         try {
@@ -762,10 +769,10 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
                 rules[r.key] = {...cur, ...(rules[r.key] ?? {}), [k]: v};
                 save();
             };
-            if (r.hasThreshold) exp.add_row(mkSpin(`Limit (${r.unit})`, undefined, Number(cur['threshold']), 0, 130, 1, set('threshold')));
-            exp.add_row(mkSpin('Duration above the limit (s)', undefined, Number(cur['duration_s']), 0, 3600, 5, set('duration_s')));
-            if (r.hasThreshold) exp.add_row(mkSpin('Hysteresis', 'Must fall this far below the limit before the rule re-arms', Number(cur['hysteresis']), 0, 50, 1, set('hysteresis')));
-            exp.add_row(mkSpin('Cooldown (s)', undefined, Number(cur['cooldown_s']), 0, 86400, 30, set('cooldown_s')));
+            if (r.limit) exp.add_row(mkSpin(r.limit, undefined, Number(cur['threshold']), 0, 130, 1, set('threshold')));
+            exp.add_row(mkSpin(N_('Duration above the limit (s)'), undefined, Number(cur['duration_s']), 0, 3600, 5, set('duration_s')));
+            if (r.limit) exp.add_row(mkSpin(N_('Hysteresis'), N_('Must fall this far below the limit before the rule re-arms'), Number(cur['hysteresis']), 0, 50, 1, set('hysteresis')));
+            exp.add_row(mkSpin(N_('Cooldown (s)'), undefined, Number(cur['cooldown_s']), 0, 86400, 30, set('cooldown_s')));
             rg.add(exp);
         }
         page.add(rg);
@@ -773,18 +780,18 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
     }
 
     private privacyPage(prefs: Prefs): Adw.PreferencesPage {
-        const page = this.page('privacy', 'Privacy', 'security-high-symbolic');
+        const page = this.page('privacy', N_('Privacy'), 'security-high-symbolic');
         const g = mkGroup(
             _('Privacy'),
             _('Deskpulse sends no telemetry. The only network requests are the optional public-IP lookup and album-art addresses given by your media player; both can be switched off.'),
         );
-        g.add(mkSwitch('Privacy mode', 'Hides serial numbers, MAC addresses, IP addresses and the Wi-Fi name. Handy for screenshots.', prefs.privacy, v => prefs.setBool('privacy-mode', v)));
+        g.add(mkSwitch(N_('Privacy mode'), N_('Hides serial numbers, MAC addresses, IP addresses and the Wi-Fi name. Handy for screenshots.'), prefs.privacy, v => prefs.setBool('privacy-mode', v)));
         page.add(g);
         return page;
     }
 
     private diagnosticsPage(prefs: Prefs, window: Adw.PreferencesWindow): Adw.PreferencesPage {
-        const page = this.page('diagnostics', 'Diagnostics', 'utilities-terminal-symbolic');
+        const page = this.page('diagnostics', N_('Diagnostics'), 'utilities-terminal-symbolic');
         const status = mkGroup(_('Daemon'));
         const statusRow = plain(new Adw.ActionRow(), _('deskpulsed'), _('Checking…'));
         const restart = new Gtk.Button({label: _('Restart'), valign: Gtk.Align.CENTER});
@@ -861,9 +868,9 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
                     if (!this._closed) msg.subtitle = e instanceof Error ? e.message : String(e);
                 });
         };
-        optional.add(actionRow('Enable CPU power readings', 'Reading the energy counter is limited to root as a protection against the Platypus side-channel attack. This installs a udev rule that lets the “deskpulse” group read it and adds you to that group (log out and in afterwards).', 'Enable…', run('enable-power-readings')));
-        optional.add(actionRow('Disable CPU power readings', 'Removes the udev rule and your group membership.', 'Disable…', run('disable-power-readings')));
-        optional.add(actionRow('Read memory details', 'Runs dmidecode once (asks for your password) when this machine does not expose memory module details to normal users.', 'Read…', run('read-memory-details')));
+        optional.add(actionRow(N_('Enable CPU power readings'), N_('Reading the energy counter is limited to root as a protection against the Platypus side-channel attack. This installs a udev rule that lets the “deskpulse” group read it and adds you to that group (log out and in afterwards).'), N_('Enable…'), run('enable-power-readings')));
+        optional.add(actionRow(N_('Disable CPU power readings'), N_('Removes the udev rule and your group membership.'), N_('Disable…'), run('disable-power-readings')));
+        optional.add(actionRow(N_('Read memory details'), N_('Runs dmidecode once (asks for your password) when this machine does not expose memory module details to normal users.'), N_('Read…'), run('read-memory-details')));
         optional.add(msg);
         page.add(optional);
 
@@ -874,7 +881,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
         page.add(caps);
 
         const dbg = mkGroup(_('Support'));
-        dbg.add(actionRow('Copy debug info', 'Copies the capability report and versions for a bug report.', 'Copy', b => {
+        dbg.add(actionRow(N_('Copy debug info'), N_('Copies the capability report and versions for a bug report.'), N_('Copy'), b => {
             void daemonCall('GetCapabilities', null, '(a{sv})', 15000, this._cancel).then(r => {
                 if (this._closed) return;
                 const caps2 = r.get_child_value(0).recursiveUnpack() as Record<string, string>;
@@ -892,7 +899,7 @@ export default class DeskpulsePreferences extends ExtensionPreferences {
     }
 
     private aboutPage(): Adw.PreferencesPage {
-        const page = this.page('about', 'About', 'help-about-symbolic');
+        const page = this.page('about', N_('About'), 'help-about-symbolic');
         const g = mkGroup();
         g.add(plain(new Adw.ActionRow(), _('Deskpulse'), `${_('Version')} ${String(this.metadata['version-name'] ?? '')}`));
         g.add(plain(new Adw.ActionRow(), _('Author'), 'Ali Kenjo'));

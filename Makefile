@@ -94,7 +94,7 @@ uninstall-user:
 POT_SOURCES := $(shell find extension/src -name '*.ts' | sort)
 
 po/deskpulse.pot: $(POT_SOURCES)
-	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ --keyword=gettext --keyword=ngettext:1,2 \
+	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ --keyword=N_ --keyword=gettext --keyword=ngettext:1,2 \
 	  --package-name=deskpulse --package-version=$(VERSION) --copyright-holder="Ali Kenjo" \
 	  --msgid-bugs-address=https://github.com/ali-kenjo/deskpulse/issues -o $@ $(POT_SOURCES)
 
